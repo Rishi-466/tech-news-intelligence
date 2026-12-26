@@ -26,9 +26,10 @@ make stats      # source health, counts and measured latencies from the database
 2. Keeps the feed title and a description of at most 500 characters. No article text and no images are fetched or stored.
 3. Drops repeated URLs after normalisation, and near-identical items from the same outlet (SimHash).
 4. Attaches each article to the story of the most similar article from the last 72 hours (multilingual sentence embeddings in pgvector, cosine 0.72 or more, plus a shared name or number), or opens a new story.
-5. Writes an English headline (12 words or fewer) and explanation (40 words or fewer) from up to three reports. The text is published only if every number and capitalised name in it occurs in the reports and it does not repeat eight consecutive words of a report. Otherwise the story shows "Summary pending" with the outlets' own headlines.
+5. Writes an English headline (12 words or fewer) and explanation (40 words or fewer) from up to three reports. The text is published only if every number and capitalised name in it occurs in the reports and it does not repeat eight consecutive words of a report. Otherwise the story has no summary of ours, and the page shows the outlet's own headline as its title, marked as such.
 6. Translates the headline and explanation into Hindi and Telugu. A translation is published only if it is in the target script and keeps every number; otherwise the page shows the English text, marked as such.
-7. Serves `/feed/en.json`, `/feed/hi.json`, `/feed/te.json` and a React page with a language switch. Each story lists the outlets as links with their own untranslated headlines, an instant status, and an "AI-generated" label on machine-written text.
+7. Serves `/feed/en.json`, `/feed/hi.json`, `/feed/te.json` and a React page with a language switch. The page is laid out as a news front: a lead story, a side list of stories several outlets carry, and a time-ordered list of the latest. Each story lists the outlets as links with their own untranslated headlines, an instant status with one bar per outlet, and an "AI summary" mark on machine-written text. The masthead shows when the feeds were last checked, and says so if the reader has stopped.
+8. Keeps running after an error: a failed feed, a bad item or a dropped database connection is logged and retried after 30 seconds.
 
 The instant status is code only: "Single report" or "Reported by N outlets" from the count of distinct outlets, and a separate note when the story includes an item from an allow-listed official feed. No primary-source check exists yet, so "Confirmed by primary source", "Company-stated", "Contradicted" and "Cannot verify" are never shown.
 
@@ -42,7 +43,7 @@ One run on 26 December 2026, 40 minutes, on an Apple M5 laptop with 16 GB of mem
 | Articles stored | 498: 233 from 12 news outlets, 265 from 7 official feeds. Three official feeds (OpenAI, Google blog, GitHub blog) had nothing from the last 72 hours |
 | Stories | 328: 204 with at least one news outlet (listed on the page), 124 with official items only (not listed) |
 | Stories reported by two or more outlets | 19 of 204 |
-| Summaries that passed the checks | 65 of 204 (32%). The other 139 show "Summary pending": 105 used a name or number not in the reports, 22 were too long, 12 copied a report's wording |
+| Summaries that passed the checks | 65 of 204 (32%). The other 139 show the outlet's headline only: 105 used a name or number not in the reports, 22 were too long, 12 copied a report's wording |
 | Stories published in all three languages | 64 of 204. One Telugu translation was rejected because a number changed |
 | New item after start-up (1 story) | English 2.4 s after the poll that found it; Hindi and Telugu 11.9 s after that poll. The poll found it 3 min 31 s after the outlet's own timestamp, so outlet timestamp to three languages was 3 min 43 s |
 | Start-up backlog (203 stories found by the first poll) | 8 min 29 s to process all of them. English was out within 5 minutes of the poll for 120 of 203; of the 63 that reached all three languages, 35 did so within 5 minutes |
@@ -72,7 +73,7 @@ Week 1's bar is "a published item shows on a page in three languages within 5 mi
 - **The official-source note was never triggered.** In this run no story combined a news report with an official item, so that path is covered by a unit test only.
 - **One sample for fresh-item latency.** Only one new news item arrived in the 31 minutes after start-up.
 - The reader's User-Agent is generic. The plan asks for one with a contact URL; set `TNI_USER_AGENT` before any public run.
-- No robots and terms log, no language detection (every feed is English), no Noto web fonts (system fonts are used), no training-set collection.
+- No robots and terms log, no language detection (every feed is English), no training-set collection. The page bundles the Anek fonts (Latin, Devanagari, Telugu; SIL Open Font License) instead of the plan's Noto fonts.
 - Not started: everything in weeks 2 to 4.
 
 ## The idea

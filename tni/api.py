@@ -42,6 +42,8 @@ def feed(lang: str):
     strings = STRINGS[lang]
     with psycopg.connect(DSN, row_factory=dict_row) as conn:
         rows = conn.execute(FEED_SQL, (lang,)).fetchall()
+        # when the reader last got an answer from any feed: the page shows it, so a stopped reader is visible
+        checked = conn.execute("SELECT max(last_ok_at) AS t FROM sources").fetchone()["t"]
     items = []
     for r in rows:
         status = instant_status([(m["outlet"], m["kind"]) for m in r["members"]])
@@ -59,7 +61,7 @@ def feed(lang: str):
             # Outlet headlines are shown exactly as published: untranslated, as links.
             "sources": r["members"],
         })
-    return {"lang": lang, "langs": LANGS, "strings": strings, "items": items}
+    return {"lang": lang, "langs": LANGS, "strings": strings, "checked": checked, "items": items}
 
 
 if DIST.is_dir():
