@@ -15,13 +15,13 @@ import "./style.css";
 // The files tni/static.py writes.
 type Source = { o: string; t?: string; u: string; ts: string }; // t is absent when it equals the story title
 type Story = { id: string; title: string; time: string; n: number; topics: string[]; regions: string[]; sources: Source[] };
-type Meta = { generated: string; langs: Record<string, number>; feeds: { total: number; ok: number }; outlets: number };
+type Meta = { generated: string; india: string[]; langs: Record<string, number>; feeds: { total: number; ok: number }; outlets: number };
 
 const LANG_NAMES: Record<string, string> = {
   en: "English", hi: "हिन्दी", te: "తెలుగు", ta: "தமிழ்", kn: "ಕನ್ನಡ", ml: "മലയാളം",
-  mr: "मराठी", bn: "বাংলা", gu: "ગુજરાતી", pa: "ਪੰਜਾਬੀ", or: "ଓଡ଼ିଆ", ur: "اردو",
+  mr: "मराठी", bn: "বাংলা", gu: "ગુજરાતી", pa: "ਪੰਜਾਬੀ", or: "ଓଡ଼ିଆ", as: "অসমীয়া", ne: "नेपाली", ur: "اردو",
 };
-const WORLD = ["world", "asia", "europe", "africa", "middle-east", "north-america", "latin-america", "uk", "oceania"];
+const CHIPS = 14; // topics shown before "More topics"
 const PAGE = 60;
 const REFRESH_MS = 5 * 60_000;
 const STALE_MS = 90 * 60_000; // the builder runs every 20 minutes; GitHub can delay a run, so allow a few misses
@@ -32,7 +32,7 @@ const STRINGS: Record<string, Record<string, string>> = {
   en: {
     title: "News Intelligence", popular: "Most covered now", latest: "Latest", allTopics: "All topics",
     everywhere: "Everywhere", india: "India", world: "World", search: "Search headlines", outlets: "{n} outlets",
-    more: "Show more", updated: "Updated {t}", stale: "Updates have stopped. This is the last copy.",
+    more: "Show more", moreTopics: "More topics", fewerTopics: "Fewer topics", updated: "Updated {t}", stale: "Updates have stopped. This is the last copy.",
     empty: "No headlines match these filters.", clear: "Clear filters", region: "Region", topic: "Topic", language: "Language",
     counts: "{f} feeds from {o} outlets, checked every 20 minutes.",
     footer: "Every headline belongs to its publisher and links to the original report. Reports are grouped into one story by matching headline words, so a group can be wrong.",
@@ -40,7 +40,7 @@ const STRINGS: Record<string, Record<string, string>> = {
   hi: {
     title: "न्यूज़ इंटेलिजेंस", popular: "अभी सबसे ज़्यादा कवर", latest: "ताज़ा", allTopics: "सभी विषय",
     everywhere: "हर जगह", india: "भारत", world: "दुनिया", search: "सुर्खियाँ खोजें", outlets: "{n} स्रोत",
-    more: "और दिखाएँ", updated: "अपडेट {t}", stale: "अपडेट रुक गए हैं। यह आख़िरी प्रति है।",
+    more: "और दिखाएँ", moreTopics: "और विषय", fewerTopics: "कम विषय", updated: "अपडेट {t}", stale: "अपडेट रुक गए हैं। यह आख़िरी प्रति है।",
     empty: "इन फ़िल्टर से कोई सुर्खी नहीं मिली।", clear: "फ़िल्टर हटाएँ", region: "क्षेत्र", topic: "विषय", language: "भाषा",
     counts: "{o} स्रोतों के {f} फ़ीड, हर 20 मिनट में जाँचे जाते हैं।",
     footer: "हर सुर्खी उसके प्रकाशक की है और मूल ख़बर से जुड़ी है। ख़बरें सुर्खियों के मिलते शब्दों से एक कहानी में जोड़ी जाती हैं, इसलिए समूह ग़लत हो सकता है।",
@@ -48,7 +48,7 @@ const STRINGS: Record<string, Record<string, string>> = {
   te: {
     title: "న్యూస్ ఇంటెలిజెన్స్", popular: "ఇప్పుడు ఎక్కువగా కవర్ అవుతున్నవి", latest: "తాజా", allTopics: "అన్ని అంశాలు",
     everywhere: "అన్ని ప్రాంతాలు", india: "భారత్", world: "ప్రపంచం", search: "శీర్షికల్లో వెతకండి", outlets: "{n} సంస్థలు",
-    more: "మరిన్ని చూపించు", updated: "అప్‌డేట్ {t}", stale: "అప్‌డేట్లు ఆగిపోయాయి. ఇది చివరి ప్రతి.",
+    more: "మరిన్ని చూపించు", moreTopics: "మరిన్ని అంశాలు", fewerTopics: "తక్కువ అంశాలు", updated: "అప్‌డేట్ {t}", stale: "అప్‌డేట్లు ఆగిపోయాయి. ఇది చివరి ప్రతి.",
     empty: "ఈ ఫిల్టర్లకు సరిపోయే శీర్షికలు లేవు.", clear: "ఫిల్టర్లు తీసేయి", region: "ప్రాంతం", topic: "అంశం", language: "భాష",
     counts: "{o} సంస్థల {f} ఫీడ్‌లు, ప్రతి 20 నిమిషాలకు తనిఖీ.",
     footer: "ప్రతి శీర్షిక దాని ప్రచురణకర్తదే, అసలు వార్తకు లింక్ అవుతుంది. శీర్షికల్లోని పదాల పోలికతో వార్తలను ఒకే కథగా కలుపుతాం, కాబట్టి ఆ కలయిక తప్పు కావచ్చు.",
@@ -57,7 +57,8 @@ const STRINGS: Record<string, Record<string, string>> = {
 
 // Topic and region names are shown in English in every language.
 const label = (slug: string) =>
-  slug === "uk" ? "UK" : slug === "top" ? "Top stories" : slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  ["uk", "usa", "uae", "ai", "tv"].includes(slug) ? slug.toUpperCase()
+  : slug === "top" ? "Top stories" : slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const getJson = (path: string) =>
   fetch(path, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))));
 
@@ -112,6 +113,7 @@ function App() {
   const [region, setRegion] = useState("");
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(PAGE);
+  const [allTopics, setAllTopics] = useState(false);
   const [, tick] = useState(0);
 
   useEffect(() => {
@@ -221,7 +223,7 @@ function App() {
               <option value="">{s.everywhere}</option>
               {[false, true].map((world) => (
                 <optgroup key={String(world)} label={world ? s.world : s.india}>
-                  {regions.filter(([r]) => WORLD.includes(r) === world).map(([r, n]) => <option key={r} value={r}>{label(r)} ({n})</option>)}
+                  {regions.filter(([r]) => !ready.meta.india.includes(r) === world).map(([r, n]) => <option key={r} value={r}>{label(r)} ({n})</option>)}
                 </optgroup>
               ))}
             </select>
@@ -232,9 +234,14 @@ function App() {
         {ready && (
           <div className="chips" role="group" aria-label={s.topic}>
             <button aria-pressed={!topic} onClick={() => pickTopic("")}>{s.allTopics} <b>{inRegion.length}</b></button>
-            {topics.map(([t, n]) => (
+            {topics.filter(([t], i) => allTopics || i < CHIPS || t === topic).map(([t, n]) => (
               <button key={t} aria-pressed={t === topic} onClick={() => pickTopic(t === topic ? "" : t)}>{label(t)} <b>{n}</b></button>
             ))}
+            {topics.length > CHIPS && (
+              <button className="fold" aria-expanded={allTopics} onClick={() => setAllTopics(!allTopics)}>
+                {allTopics ? s.fewerTopics : s.moreTopics} {!allTopics && <b>{topics.length - CHIPS}</b>}
+              </button>
+            )}
           </div>
         )}
         {ready && found.length === 0 && <p className="empty">{s.empty}</p>}

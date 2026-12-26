@@ -65,6 +65,7 @@ nav button, .chips button, .clear, .more { transition: translate 0.1s, box-shado
 nav button[aria-pressed="true"], .chips button[aria-pressed="true"] { translate: 3px 3px; box-shadow: none; }
 nav button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .chips button[aria-pressed="true"] { background: var(--tomato); }
+.chips .fold { background: var(--mint); }
 .chips b, .more b { margin-left: 0.3rem; padding: 0 0.45rem; background: var(--ink); color: var(--paper); border-radius: 999px; font-variant-numeric: tabular-nums; }
 
 .filters { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-top: 1.3rem; }
