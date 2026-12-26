@@ -1,12 +1,61 @@
 # Tech News Intelligence
 
-A live tech-news feed for India with no language barrier, where every story is tied to the source document behind it.
+Two things live in this repository:
 
-> **Status: week 1 runs on one laptop; nothing is deployed.** A local pipeline polls the plan's feeds, groups articles into stories, writes an English headline and explanation with an untuned baseline model, translates them into Hindi and Telugu with a temporary stand-in translator, and serves a page with a language switch. What was measured in one run is under [What works today](#what-works-today). Every other section describes the plan: its numbers are targets or estimates, not results. The full plan, with sources, is in [docs/PLAN.md](docs/PLAN.md).
+1. **A live news site that costs nothing to run**: <https://rishi-466.github.io/tech-news-intelligence/>. Headlines from publisher feeds in 11 languages, grouped into stories, with topic, region and search filters. It is described under [The live site](#the-live-site).
+2. **The week-1 experiment it grew from**: a pipeline that writes its own summaries and translations with small models on one laptop. It is not deployed. It is described under [What works today](#what-works-today), and everything after that section is the plan for it: targets and estimates, not results. The full plan is in [docs/PLAN.md](docs/PLAN.md).
+
+## The live site
+
+A GitHub Actions workflow runs about every 20 minutes. It reads the feeds, writes one JSON file per language and republishes the page on GitHub Pages. There is no server, no database, no model and no API key, and both services are free for a public repository.
+
+### How it works
+
+1. `tni/catalogue.py` lists 342 RSS feeds from 115 outlets. Each feed carries a language, a topic and a region, taken from the section of the outlet it belongs to (for example The Hindu's Telangana feed, or BBC Sport's cricket feed).
+2. `tni/static.py` fetches every feed with `ETag` and `If-Modified-Since`, one feed at a time per publisher. It keeps the headline, link, outlet and time. No article text and no images.
+3. It reads the previous run's articles back from the live site, adds the new ones and drops anything older than 48 hours. This is the only state, so nothing is stored anywhere else.
+4. Within each language, a report joins the story of the most similar earlier headline from the last 36 hours (TF-IDF cosine of 0.5 or more), or starts a new story. A story shows how many distinct outlets carry it.
+5. The page shows the stories the most outlets carried in the last day first, then the latest. A reader can pick a language, a topic, a region, or search the headlines. Every headline links to the publisher.
+
+A feed that fails is skipped for that run and listed in `data/meta.json`. A publisher that answers 403 is left alone for a day, not worked around.
+
+### Measured on the first published run
+
+26 December 2026, from GitHub's servers. These numbers describe that run only.
+
+| What | Result |
+|---|---|
+| Run time, including tests and the page build | 53 s |
+| Feeds that answered | 309 of 342. The Indian Express refused all 27 of its feeds from GitHub (403). Six others failed: three with 403, one each with 202, 404 and a timeout. From a laptop in India the same run got 341 of 342 |
+| Articles in the 48-hour window | 6,865 |
+| Stories per language | English 3,000 (the file's cap), Hindi 958, Telugu 578, Tamil 233, Kannada 192, Bengali 139, Marathi 105, Gujarati 91, Malayalam 80, Punjabi 35, Urdu 17 |
+| Topics / regions with at least one English story | 25 topics; 19 Indian states and the national desk; 9 world regions |
+| English stories carried by two or more outlets | 269 of 3,000 in a local run an hour earlier |
+| Grouping check | 25 random multi-outlet groups read by the author: 24 were clearly one event, 1 was unclear. Missed merges were not measured |
+| Unit tests | 26 pass (7 for the static edition) |
+
+### Limits
+
+- **Updates are not instant.** Runs are scheduled 20 minutes apart and GitHub can start one late or skip it. The page says how old its copy is, and says so plainly after 90 minutes without an update.
+- **GitHub pauses scheduled workflows in a repository with no commits for 60 days.** One click on the Actions tab turns it back on.
+- **A topic or region is the feed's desk, not the story's subject.** A Hyderabad paper's general feed counts as Telangana even when the story is about another country. A grouped story keeps only the tags that at least half of its reports share.
+- **Grouping can be wrong**, and "N outlets" counts outlet names: two outlets running the same agency copy count as two.
+- **Coverage is uneven.** 275 of the 342 feeds are English. Odia has one working feed and had nothing recent, so it is not listed. Topic and region names are shown in English in every language.
+- **The Hindi and Telugu page wording is a draft** that no fluent reader has checked. The other languages use English wording around native headlines.
+- **No summaries and no translation.** The models from the experiment need about 8 GB of memory, which no free host offers. Each language shows what its own publishers wrote.
+- The reader's User-Agent is generic, with no contact address.
+
+### Run it locally
+
+```
+make setup     # once: Python 3.11 virtualenv, dependencies, page build
+make static    # build the page and fetch the feeds into web/dist
+cd web && npx vite preview
+```
 
 ## What works today
 
-Week 1 of the plan, run locally. No server is rented, nothing is deployed, and no reader has seen it.
+Week 1 of the plan, run locally. This pipeline is not deployed and no reader has seen its output. Its page was since rebuilt for the live site, so `make serve` now serves the pipeline's JSON at `/feed/*.json` and the live site's page, which does not read that JSON.
 
 ### Run it
 
@@ -265,8 +314,11 @@ tni/feeds.py         The feed list, and which planned feeds are left out and why
 tni/schema.sql       Postgres schema (pgvector for article embeddings)
 tni/pipeline.py      Write path: poll, dedup, cluster, summarise, translate; `stats` command
 tni/api.py           Read path: JSON feed per language and the built page
-web/                 React and TypeScript page
-tests/test_core.py   Unit tests for tni/core.py
+tni/catalogue.py     Live site: the 342 feeds with language, topic and region
+tni/static.py        Live site: fetch, group, write the JSON files
+.github/workflows/publish.yml   Live site: build and publish every 20 minutes
+web/                 React and TypeScript page (reads the live site's JSON files)
+tests/               Unit tests for tni/core.py and tni/static.py
 docker-compose.yml   Local Postgres with pgvector
-Makefile             setup, pipeline, serve, stats, test
+Makefile             setup, pipeline, serve, stats, static, test
 ```
