@@ -19,7 +19,13 @@ serve: db
 stats: db
 	.venv/bin/python -m tni.pipeline stats $(SINCE)
 
+# Free edition, as the GitHub workflow builds it: the page plus headline files in web/dist.
+# Look at it with: cd web && npx vite preview
+static:
+	cd web && npm run build -- --base=./
+	.venv/bin/python -m tni.static
+
 test:
 	.venv/bin/python -m unittest discover -s tests -v
 
-.PHONY: setup db pipeline serve stats test
+.PHONY: setup db pipeline serve stats static test
