@@ -2,7 +2,7 @@
 
 Two things live in this repository:
 
-1. **A live news site that costs nothing to run**: <https://rishi-466.github.io/tech-news-intelligence/>. Headlines from publisher feeds in 11 languages, grouped into stories, with topic, region and search filters. It is described under [The live site](#the-live-site).
+1. **A live news site that costs nothing to run**: <https://rishi-466.github.io/tech-news-intelligence/>. Headlines from publisher feeds in 14 languages, grouped into stories, with topic, region and search filters. The same site is meant to answer at <https://news.rishikas.cv> through the pass-through in `worker/`. It is described under [The live site](#the-live-site).
 2. **The week-1 experiment it grew from**: a pipeline that writes its own summaries and translations with small models on one laptop. It is not deployed. It is described under [What works today](#what-works-today), and everything after that section is the plan for it: targets and estimates, not results. The full plan is in [docs/PLAN.md](docs/PLAN.md).
 
 ## The live site
@@ -11,7 +11,7 @@ A GitHub Actions workflow runs about every 20 minutes. It reads the feeds, write
 
 ### How it works
 
-1. `tni/catalogue.py` lists 342 RSS feeds from 115 outlets. Each feed carries a language, a topic and a region, taken from the section of the outlet it belongs to (for example The Hindu's Telangana feed, or BBC Sport's cricket feed).
+1. `tni/catalogue.py` lists 924 RSS feeds from 291 outlets, under 77 topics and 80 regions. Every feed was fetched and checked for recent items before it was added. Each feed carries a language, a topic and a region, taken from the section of the outlet it belongs to (for example The Hindu's Telangana feed, or BBC Sport's cricket feed).
 2. `tni/static.py` fetches every feed with `ETag` and `If-Modified-Since`, one feed at a time per publisher. It keeps the headline, link, outlet and time. No article text and no images.
 3. It reads the previous run's articles back from the live site, adds the new ones and drops anything older than 48 hours. This is the only state, so nothing is stored anywhere else.
 4. Within each language, a report joins the story of the most similar earlier headline from the last 36 hours (TF-IDF cosine of 0.5 or more), or starts a new story. A story shows how many distinct outlets carry it.
@@ -19,20 +19,22 @@ A GitHub Actions workflow runs about every 20 minutes. It reads the feeds, write
 
 A feed that fails is skipped for that run and listed in `data/meta.json`. A publisher that answers 403 is left alone for a day, not worked around.
 
-### Measured on the first published run
+### Measured on one published run
 
-26 December 2026, from GitHub's servers. These numbers describe that run only.
+26 December 2026, 10:46 UTC, from GitHub's servers. These numbers describe that run only.
 
 | What | Result |
 |---|---|
-| Run time, including tests and the page build | 53 s |
-| Feeds that answered | 309 of 342. The Indian Express refused all 27 of its feeds from GitHub (403). Six others failed: three with 403, one each with 202, 404 and a timeout. From a laptop in India the same run got 341 of 342 |
-| Articles in the 48-hour window | 6,865. The second run read these back from the live site and reached 6,912 |
-| Stories per language | English 3,000 (the file's cap), Hindi 958, Telugu 578, Tamil 233, Kannada 192, Bengali 139, Marathi 105, Gujarati 91, Malayalam 80, Punjabi 35, Urdu 17 |
-| Topics / regions with at least one English story | 24 topics; the national desk and 18 Indian states; 9 world regions |
-| English stories carried by two or more outlets | 247 of 3,000 (second run, three minutes later) |
-| Grouping check | 25 random multi-outlet groups read by the author: 24 were clearly one event, 1 was unclear. Missed merges were not measured |
+| Run time, including tests and the page build | 89 s |
+| Feeds that answered | 874 of 924. The Indian Express refused all 27 of its feeds from GitHub (403), ESPN answered 202 with no content for 9, and 14 others failed (13 with 403, one 404). From a laptop in India the same catalogue got 921 of 924 |
+| Articles in the 48-hour window | 15,020 |
+| Stories per language | English 3,887, Hindi 2,519, Telugu 1,324, Marathi 519, Kannada 469, Malayalam 406, Tamil 363, Bengali 257, Odia 240, Gujarati 174, Punjabi 122, Urdu 113, Nepali 104, Assamese 35 |
+| Topics / regions with at least one English story | 65 topics, 72 regions |
+| English stories carried by two or more outlets | 409 of 3,887 |
+| Grouping check | On the first, smaller catalogue: 25 random multi-outlet groups read by the author, 24 clearly one event, 1 unclear. Not repeated on this catalogue. Missed merges were not measured |
 | Unit tests | 26 pass (7 for the static edition) |
+
+Each language file holds the newest 2,500 stories plus the newest 40 of every topic and region, so a quiet topic is not pushed out by a busy one.
 
 ### Limits
 
@@ -40,7 +42,7 @@ A feed that fails is skipped for that run and listed in `data/meta.json`. A publ
 - **GitHub pauses scheduled workflows in a repository with no commits for 60 days.** One click on the Actions tab turns it back on.
 - **A topic or region is the feed's desk, not the story's subject.** A Hyderabad paper's general feed counts as Telangana even when the story is about another country. A grouped story keeps only the tags that at least half of its reports share.
 - **Grouping can be wrong**, and "N outlets" counts outlet names: two outlets running the same agency copy count as two.
-- **Coverage is uneven.** 275 of the 342 feeds are English. Odia has one working feed and had nothing recent, so it is not listed. Topic and region names are shown in English in every language.
+- **Coverage is uneven.** 640 of the 924 feeds are English, and Assamese has two feeds. Most topics exist only in English, Hindi and Telugu. Topic and region names are shown in English in every language.
 - **The Hindi and Telugu page wording is a draft** that no fluent reader has checked. The other languages use English wording around native headlines.
 - **No summaries and no translation.** The models from the experiment need about 8 GB of memory, which no free host offers. Each language shows what its own publishers wrote.
 - The reader's User-Agent is generic, with no contact address.
@@ -314,9 +316,10 @@ tni/feeds.py         The feed list, and which planned feeds are left out and why
 tni/schema.sql       Postgres schema (pgvector for article embeddings)
 tni/pipeline.py      Write path: poll, dedup, cluster, summarise, translate; `stats` command
 tni/api.py           Read path: JSON feed per language and the built page
-tni/catalogue.py     Live site: the 342 feeds with language, topic and region
+tni/catalogue.py     Live site: the 924 feeds with language, topic and region
 tni/static.py        Live site: fetch, group, write the JSON files
 .github/workflows/publish.yml   Live site: build and publish every 20 minutes
+worker/              Pass-through that serves the live site at news.rishikas.cv
 web/                 React and TypeScript page (reads the live site's JSON files)
 tests/               Unit tests for tni/core.py and tni/static.py
 docker-compose.yml   Local Postgres with pgvector
