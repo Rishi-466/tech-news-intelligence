@@ -1,7 +1,7 @@
 import datetime as dt
 import unittest
 
-from tni.static import article, cluster, merge, ranked, stories, tokens
+from tni.static import article, cluster, merge, ranked, stories, tag_sport, tokens
 
 NOW = dt.datetime(2026, 12, 26, 12, tzinfo=dt.timezone.utc)
 
@@ -32,6 +32,13 @@ class StaticEdition(unittest.TestCase):
         key, a = article({"title": "Hello", "link": "https://x.test/a?utm_source=rss", "published_parsed": (2030, 1, 1, 0, 0, 0)}, feed, NOW)
         self.assertEqual(a["ts"], NOW.isoformat(timespec="seconds"))
         self.assertIsNone(article({"title": "Hello", "link": "javascript:alert(1)"}, feed, NOW))
+
+    def test_tag_sport_reads_the_headline_and_leaves_other_news_alone(self):
+        topics = lambda title, tp="world": (lambda a: (tag_sport(a), a["tp"])[1])(art(title, tp=[tp]))
+        self.assertEqual(topics("EPL: Villa beat Leeds after gift from Gruev"), ["world", "sports"])
+        self.assertEqual(topics("विराट कोहली ने क्रिकेट में नया रिकॉर्ड बनाया"), ["world", "sports"])
+        self.assertEqual(topics("ICC issues warrant; minister to contest the charge"), ["world"])
+        self.assertEqual(topics("India win the Test series", "cricket"), ["cricket"])
 
     def test_merge_unions_sections(self):
         articles = {}

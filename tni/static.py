@@ -35,6 +35,25 @@ PER_TAG = 40                      # and the newest of every topic and region on 
 SPLIT = re.compile(r"[\s\-–—:;,.!?\"'“”‘’()\[\]|/]+")
 
 
+SPORT_TOPICS = {"sports", "cricket", "football", "tennis", "hockey", "chess", "golf", "boxing", "rugby", "cycling", "baseball",
+                "basketball", "athletics", "motorsport", "olympics", "american-football", "ice-hockey"}
+# ponytail: a short list of unmistakable words, so a general feed's match report also lands under Sports.
+# It misses anything worded differently; the Indic spellings are unreviewed. Widen the list if Sports looks thin.
+SPORT_WORDS = re.compile(
+    r"\b(cricket|football|footballer|ipl|t20i?|odi|test (match|series)|wickets?|innings|premier league|epl|la liga|serie a|"
+    r"bundesliga|champions league|fifa|world cup|olympics?|tennis|grand slam|wimbledon|badminton|kabaddi|formula (1|one)|"
+    r"grand prix|bcci|ranji|hat-trick|goalkeeper)\b"
+    r"|क्रिकेट|फुटबॉल|फ़ुटबॉल|फुटबल|आईपीएल|క్రికెట్|ఫుట్‌బాల్|ఐపీఎల్|கிரிக்கெட்|கால்பந்து|ஐபிஎல்|ಕ್ರಿಕೆಟ್|ಫುಟ್ಬಾಲ್|ಐಪಿಎಲ್"
+    r"|ക്രിക്കറ്റ്|ഫുട്ബോൾ|ഐപിഎൽ|ক্রিকেট|ফুটবল|আইপিএল|ક્રિકેટ|ફૂટબોલ|આઈપીએલ|ਕ੍ਰਿਕਟ|ਫੁੱਟਬਾਲ|କ୍ରିକେଟ|ଫୁଟବଲ|ক্ৰিকেট|کرکٹ|فٹبال|فٹ بال",
+    re.I)
+
+
+def tag_sport(a: dict):
+    """Add the sports topic to an article whose headline names a sport, whatever feed carried it."""
+    if not SPORT_TOPICS & set(a["tp"]) and SPORT_WORDS.search(a["t"]):
+        a["tp"].append("sports")
+
+
 def tokens(text: str) -> list:
     """Whitespace-and-punctuation split: works for Latin and Indic scripts alike (\\w breaks on matras)."""
     return [w for w in SPLIT.split(text.lower()) if len(w) > 1]
@@ -130,6 +149,8 @@ def ranked(members, field, generic):
 
 def stories(articles: dict, lang: str) -> list:
     arts = sorted(((k, a) for k, a in articles.items() if a["l"] == lang), key=lambda ka: ka[1]["ts"])
+    for _, a in arts:
+        tag_sport(a)
     seen, kept = set(), []
     for k, a in arts:  # one outlet re-posting the same headline under a new link
         dup = (a["o"], a["t"].lower())
