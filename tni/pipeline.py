@@ -314,8 +314,17 @@ def run():
     while True:
         # English for new stories always goes before translations; each step is one small batch,
         # so a new poll is never stuck behind a long backlog.
-        worked = poll(conn, models) + summarise(conn, models)
-        worked += translate(conn, models)
+        try:
+            if conn.closed:
+                conn = connect()
+            worked = poll(conn, models) + summarise(conn, models)
+            worked += translate(conn, models)
+        except Exception as e:
+            # One bad feed item or a dropped database connection must not stop the feed.
+            # ponytail: retries the same step forever; add a per-story failure count if one story keeps raising.
+            log(f"error, retrying in 30 s: {type(e).__name__}: {e}"[:300])
+            time.sleep(30)
+            continue
         if not worked:
             time.sleep(5)
 
