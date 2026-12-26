@@ -4,5 +4,6 @@
   "main": "index.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
-  "routes": [{ "pattern": "news.rishikas.cv", "custom_domain": true }]
+  "routes": [{ "pattern": "news.rishikas.cv", "custom_domain": true }],
+  "triggers": { "crons": ["*/20 * * * *"] }
 }

@@ -2,7 +2,7 @@
 
 Two things live in this repository:
 
-1. **A live news site that costs nothing to run**: <https://rishi-466.github.io/tech-news-intelligence/>. Headlines from publisher feeds in 14 languages, grouped into stories, with topic, region and search filters. The same site is meant to answer at <https://news.rishikas.cv> through the pass-through in `worker/`. It is described under [The live site](#the-live-site).
+1. **A live news site that costs nothing to run**: <https://rishi-466.github.io/tech-news-intelligence/>. Headlines from publisher feeds in 14 languages, grouped into stories, with topic, region and search filters. The same site answers at <https://news.rishikas.cv> through the Worker in `worker/`, which also asks GitHub for a rebuild every 20 minutes (GitHub's own schedule did not fire for hours on this repository). It is described under [The live site](#the-live-site).
 2. **The week-1 experiment it grew from**: a pipeline that writes its own summaries and translations with small models on one laptop. It is not deployed. It is described under [What works today](#what-works-today), and everything after that section is the plan for it: targets and estimates, not results. The full plan is in [docs/PLAN.md](docs/PLAN.md).
 
 ## The live site
@@ -319,7 +319,7 @@ tni/api.py           Read path: JSON feed per language and the built page
 tni/catalogue.py     Live site: the 924 feeds with language, topic and region
 tni/static.py        Live site: fetch, group, write the JSON files
 .github/workflows/publish.yml   Live site: build and publish every 20 minutes
-worker/              Pass-through that serves the live site at news.rishikas.cv
+worker/              Serves the live site at news.rishikas.cv and triggers the 20-minute rebuild
 web/                 React and TypeScript page (reads the live site's JSON files)
 tests/               Unit tests for tni/core.py and tni/static.py
 docker-compose.yml   Local Postgres with pgvector
