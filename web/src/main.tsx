@@ -42,10 +42,13 @@ function Story({ item, s, clock, lead, fresh }: { item: Item; s: Strings; clock:
   // With no checked summary the outlet's own headline stands in as the title, and the list shows the rest.
   const listed = item.headline ? item.sources : item.sources.slice(1);
   return (
-    <article id={`s-${item.id}`} className={`story${lead ? " lead" : ""}${fresh ? " fresh" : ""}`}>
-      {!lead && <time className="at" dateTime={item.updated}>{clock(item.updated)}</time>}
+    // a story with our own summary gets a colour block; an outlet headline alone stays plain
+    <article id={`s-${item.id}`} className={`story ${item.headline ? `t${item.id % 5}` : "plain"}${lead ? " lead" : ""}${fresh ? " fresh" : ""}`}>
       <div className="body">
-        <Status item={item} s={s} />
+        <div className="top">
+          <Status item={item} s={s} />
+          <time className="at" dateTime={item.updated}>{clock(item.updated)}</time>
+        </div>
         {item.headline ? (
           <>
             <H lang={item.text_lang}>{item.headline}</H>
@@ -119,7 +122,12 @@ function App() {
 
   const ready = feed?.lang === lang ? feed : null;
   const s: Strings = feed?.strings ?? {};
-  const clock = (iso: string) => new Date(iso).toLocaleTimeString(lang, { hour: "numeric", minute: "2-digit" });
+  // today: the time; an earlier day: the weekday too
+  const clock = (iso: string) => {
+    const d = new Date(iso);
+    const today = d.toDateString() === new Date().toDateString();
+    return d.toLocaleString(lang, { ...(today ? {} : { weekday: "short" }), hour: "numeric", minute: "2-digit" });
+  };
   const day = (iso: string) => new Date(iso).toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "long" });
   const rtf = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
   const age = ready?.checked ? Date.now() - new Date(ready.checked).getTime() : null;
@@ -138,6 +146,19 @@ function App() {
   const river = items.filter((i) => i !== lead);
 
   return (
+    <>
+    {all.length > 0 && (
+      // decorative repeat of the newest headlines; the same stories are in the page below
+      <div className="ticker" aria-hidden="true">
+        <div>
+          {[0, 1].map((copy) => (
+            <span key={copy}>
+              {all.slice(0, 12).map((i) => <b key={i.id}>{i.headline ?? i.sources[0].title}</b>)}
+            </span>
+          ))}
+        </div>
+      </div>
+    )}
     <main>
       <header className="mast">
         <div>
@@ -198,16 +219,14 @@ function App() {
       {river.length > 0 && (
         <section className="river" aria-label={s.latest}>
           <h2>{s.latest}</h2>
-          {river.map((item, n) => (
-            <div key={item.id}>
-              {(n === 0 || day(item.updated) !== day(river[n - 1].updated)) && <p className="day">{day(item.updated)}</p>}
-              <Story item={item} s={s} clock={clock} fresh={fresh.has(item.id)} />
-            </div>
-          ))}
+          <div className="list">
+            {river.map((item) => <Story key={item.id} item={item} s={s} clock={clock} fresh={fresh.has(item.id)} />)}
+          </div>
         </section>
       )}
       <footer>{s.footer}</footer>
     </main>
+    </>
   );
 }
 
