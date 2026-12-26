@@ -1,0 +1,35 @@
+:root {
+  color-scheme: light dark;
+  --fg: #1a1c1e; --muted: #5b6168; --bg: #fbfbfa; --card: #fff; --line: #e2e4e7; --link: #0b57d0;
+  font-family: "Noto Sans", "Noto Sans Devanagari", "Noto Sans Telugu", system-ui, sans-serif;
+  line-height: 1.55;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --fg: #e6e8ea; --muted: #a0a7ae; --bg: #121416; --card: #1b1e21; --line: #2e3338; --link: #8ab4f8; }
+}
+body { margin: 0; background: var(--bg); color: var(--fg); }
+main { max-width: 44rem; margin: 0 auto; padding: 1rem; }
+header { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; }
+h1 { font-size: 1.25rem; margin: 0.5rem 0; }
+nav { display: flex; gap: 0.25rem; }
+button {
+  font: inherit; padding: 0.35rem 0.8rem; min-height: 2.5rem; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--fg);
+}
+button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+article { background: var(--card); border: 1px solid var(--line); border-radius: 0.6rem; padding: 0.9rem 1rem; margin: 0.9rem 0; }
+h2 { font-size: 1.15rem; line-height: 1.4; margin: 0.4rem 0 0.25rem; }
+h3 { font-size: 0.8rem; font-weight: 600; color: var(--muted); margin: 0.8rem 0 0.2rem; }
+p { margin: 0.25rem 0; }
+.meta { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; font-size: 0.8rem; color: var(--muted); }
+.chip { border: 1px solid var(--line); border-radius: 999px; padding: 0.1rem 0.6rem; color: var(--fg); }
+.chip.multi_source { border-color: #2f7d4f; }
+.chip.single_source { border-color: #a06a00; }
+.chip.official { border-style: dashed; }
+.ai, .note, .outlet, footer { font-size: 0.8rem; color: var(--muted); }
+.note { border-left: 3px solid var(--line); padding-left: 0.6rem; }
+ul { margin: 0; padding-left: 1.1rem; }
+li { margin: 0.2rem 0; }
+a { color: var(--link); }
+footer { margin: 1.5rem 0; }
