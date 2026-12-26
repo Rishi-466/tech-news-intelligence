@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+psycopg[binary]
+httpx
+feedparser
+torch
+transformers<5
+sentence-transformers
+sentencepiece

@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+web/dist/
+.env
+*.db
+*.sqlite
+pgdata/
+models/
+*.safetensors
+*.bin
+.DS_Store
