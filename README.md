@@ -27,10 +27,10 @@ A feed that fails is skipped for that run and listed in `data/meta.json`. A publ
 |---|---|
 | Run time, including tests and the page build | 53 s |
 | Feeds that answered | 309 of 342. The Indian Express refused all 27 of its feeds from GitHub (403). Six others failed: three with 403, one each with 202, 404 and a timeout. From a laptop in India the same run got 341 of 342 |
-| Articles in the 48-hour window | 6,865 |
+| Articles in the 48-hour window | 6,865. The second run read these back from the live site and reached 6,912 |
 | Stories per language | English 3,000 (the file's cap), Hindi 958, Telugu 578, Tamil 233, Kannada 192, Bengali 139, Marathi 105, Gujarati 91, Malayalam 80, Punjabi 35, Urdu 17 |
-| Topics / regions with at least one English story | 25 topics; 19 Indian states and the national desk; 9 world regions |
-| English stories carried by two or more outlets | 269 of 3,000 in a local run an hour earlier |
+| Topics / regions with at least one English story | 24 topics; the national desk and 18 Indian states; 9 world regions |
+| English stories carried by two or more outlets | 247 of 3,000 (second run, three minutes later) |
 | Grouping check | 25 random multi-outlet groups read by the author: 24 were clearly one event, 1 was unclear. Missed merges were not measured |
 | Unit tests | 26 pass (7 for the static edition) |
 
