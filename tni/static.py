@@ -1,0 +1,215 @@
+"""Free static edition: fetch every feed in the catalogue, group reports of the same event, and
+write JSON files that a static page reads. No database, no models, no keys.
+
+    python -m tni.static          # writes web/dist/data (run after the page is built)
+
+State between runs is the previous run's own output, read back from the live site (TNI_SITE).
+"""
+import concurrent.futures as cf
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import feedparser
+import httpx
+import numpy as np
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+from .catalogue import FEEDS
+from .core import clean_text, normalise_url
+
+OUT = Path(os.environ.get("TNI_OUT", Path(__file__).parent.parent / "web" / "dist" / "data"))
+SITE = os.environ.get("TNI_SITE", "").rstrip("/")
+USER_AGENT = os.environ.get("TNI_USER_AGENT", "tech-news-feed-reader/0.2 (RSS reader; non-commercial student project)")
+WINDOW = dt.timedelta(hours=48)   # how long an article stays on the site
+LINK = dt.timedelta(hours=36)     # two reports further apart than this are never the same story
+SAME_STORY = 0.5                  # untuned: TF-IDF cosine between two headlines, chosen by eye
+MAX_STORIES = 3000                # per language file
+SPLIT = re.compile(r"[\s\-–—:;,.!?\"'“”‘’()\[\]|/]+")
+
+
+def tokens(text: str) -> list:
+    """Whitespace-and-punctuation split: works for Latin and Indic scripts alike (\\w breaks on matras)."""
+    return [w for w in SPLIT.split(text.lower()) if len(w) > 1]
+
+
+def fetch(feed, known: dict):
+    """One conditional GET. Returns (feed state, entries). A failure is recorded, never retried around."""
+    headers = {"User-Agent": USER_AGENT}
+    if known.get("etag"):
+        headers["If-None-Match"] = known["etag"]
+    if known.get("modified"):
+        headers["If-Modified-Since"] = known["modified"]
+    try:
+        r = httpx.get(feed[1], headers=headers, timeout=15, follow_redirects=True)
+    except httpx.HTTPError as e:
+        return {"status": type(e).__name__}, []
+    if r.status_code == 304:
+        return {**known, "status": 304}, []
+    if r.status_code != 200:
+        return {"status": r.status_code}, []
+    entries = feedparser.parse(r.content).entries
+    return {"status": 200 if entries else "empty", "etag": r.headers.get("etag"),
+            "modified": r.headers.get("last-modified")}, entries
+
+
+def article(entry, feed, now: dt.datetime):
+    """(id, article) from a feed entry, or None. Headline and link only: no body text, no images."""
+    outlet, _, lang, topic, region = feed
+    title, link = clean_text(entry.get("title", ""), 300), entry.get("link", "")
+    if not title or not link.startswith(("http://", "https://")):
+        return None
+    stamp = entry.get("published_parsed") or entry.get("updated_parsed")
+    try:
+        when = dt.datetime(*stamp[:6], tzinfo=dt.timezone.utc)
+    except (TypeError, ValueError):
+        when = now  # undated: first seen now, and kept from then on
+    when = min(when, now)  # a feed date in the future cannot pin an item to the top
+    key = hashlib.sha1(normalise_url(link).encode()).hexdigest()[:16]
+    return key, {"t": title, "u": link, "o": outlet, "l": lang, "tp": [topic], "rg": [region],
+                 "ts": when.isoformat(timespec="seconds")}
+
+
+def merge(articles: dict, key: str, new: dict):
+    """The same link in two section feeds is one article carrying both topics and regions."""
+    old = articles.get(key)
+    if old is None:
+        articles[key] = new
+        return
+    for field in ("tp", "rg"):
+        old[field] = sorted(set(old[field]) | set(new[field]))
+
+
+def cluster(arts: list) -> list:
+    """Group number per article. Each article joins the group of its most similar earlier headline."""
+    n = len(arts)
+    group = list(range(n))
+    if n < 2:
+        return group
+    try:
+        X = TfidfVectorizer(tokenizer=tokens, token_pattern=None, lowercase=False, sublinear_tf=True,
+                            dtype=np.float32).fit_transform(a["t"] for a in arts)
+    except ValueError:  # no usable words at all
+        return group
+    stamps = np.array([dt.datetime.fromisoformat(a["ts"]).timestamp() for a in arts])
+    for lo in range(0, n, 1000):  # in blocks, so memory stays bounded
+        S = (X[lo:lo + 1000] @ X.T).toarray()
+        for r, i in enumerate(range(lo, min(lo + 1000, n))):
+            if i == 0:
+                continue
+            row = S[r, :i]
+            row[stamps[i] - stamps[:i] > LINK.total_seconds()] = 0
+            j = int(row.argmax())
+            if row[j] >= SAME_STORY:
+                group[i] = group[j]
+    return group
+
+
+def ranked(members, field, generic):
+    """Tags that at least half of the reports carry, specific ones first; else the commonest one.
+
+    ponytail: a tag is the desk of the feed that carried the report (a Hyderabad paper's feed counts
+    as Telangana even for a world story). Read place names from the headline if this misfiles too much.
+    """
+    counts = Counter(v for m in members for v in m[field]).most_common()
+    shared = [v for v, c in counts if c * 2 >= len(members)] or [counts[0][0]]
+    return ([v for v in shared if v not in generic] or shared)[:3]
+
+
+def stories(articles: dict, lang: str) -> list:
+    arts = sorted(((k, a) for k, a in articles.items() if a["l"] == lang), key=lambda ka: ka[1]["ts"])
+    seen, kept = set(), []
+    for k, a in arts:  # one outlet re-posting the same headline under a new link
+        dup = (a["o"], a["t"].lower())
+        if dup not in seen:
+            seen.add(dup)
+            kept.append((k, a))
+    groups = defaultdict(list)
+    for (k, a), g in zip(kept, cluster([a for _, a in kept])):
+        groups[g].append((k, a))
+    out = []
+    for members in groups.values():
+        only = [a for _, a in members]
+        out.append({
+            "id": members[0][0],
+            "title": only[0]["t"],  # the first outlet's own headline, unchanged
+            "time": only[-1]["ts"],
+            "n": len({a["o"] for a in only}),
+            "topics": ranked(only, "tp", {"top"}),
+            "regions": ranked(only, "rg", {"india", "world"}),
+            # a source repeats its headline only when it differs from the story's
+            "sources": [{"o": a["o"], "u": a["u"], "ts": a["ts"], **({"t": a["t"]} if a["t"] != only[0]["t"] else {})}
+                        for a in only[:8]],
+        })
+    out.sort(key=lambda s: s["time"], reverse=True)
+    return out[:MAX_STORIES]
+
+
+def load_state() -> dict:
+    if SITE:
+        try:
+            r = httpx.get(f"{SITE}/data/state.json", timeout=30, follow_redirects=True)
+            if r.status_code == 200:
+                return r.json()
+        except (httpx.HTTPError, ValueError):
+            pass
+    try:
+        return json.loads((OUT / "state.json").read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def main():
+    now = dt.datetime.now(dt.timezone.utc)
+    state = load_state()
+    articles, feed_state = state.get("articles", {}), state.get("feeds", {})
+
+    by_host = defaultdict(list)  # feeds of one host are fetched one after another
+    for feed in FEEDS:
+        by_host[urlsplit(feed[1]).hostname].append(feed)
+
+    def host(feeds):
+        return [(feed, *fetch(feed, feed_state.get(feed[1], {}))) for feed in feeds]
+
+    with cf.ThreadPoolExecutor(12) as pool:
+        results = [r for batch in pool.map(host, by_host.values()) for r in batch]
+
+    failed = []
+    for feed, status, entries in results:
+        feed_state[feed[1]] = status
+        if status["status"] not in (200, 304):
+            failed.append({"outlet": feed[0], "url": feed[1], "status": status["status"]})
+        for entry in entries:
+            made = article(entry, feed, now)
+            if made:
+                merge(articles, *made)
+
+    cutoff = (now - WINDOW).isoformat(timespec="seconds")
+    articles = {k: a for k, a in articles.items() if a["ts"] >= cutoff}
+    if not articles:
+        sys.exit("no articles at all: keeping the site as it is")
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    dump = lambda name, data: (OUT / name).write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+    langs = {}
+    for lang in sorted({a["l"] for a in articles.values()}):
+        items = stories(articles, lang)
+        langs[lang] = len(items)
+        dump(f"{lang}.json", {"lang": lang, "generated": now.isoformat(timespec="seconds"), "stories": items})
+    dump("state.json", {"articles": articles, "feeds": feed_state})
+    dump("meta.json", {"generated": now.isoformat(timespec="seconds"), "window_hours": 48, "langs": langs,
+                       "feeds": {"total": len(FEEDS), "ok": len(FEEDS) - len(failed), "failed": failed},
+                       "outlets": len({f[0] for f in FEEDS})})
+    print(f"{len(FEEDS) - len(failed)}/{len(FEEDS)} feeds ok, {len(articles)} articles, stories per language: {langs}")
+    for f in failed:
+        print(f"  skipped {f['status']}: {f['outlet']} {f['url']}")
+
+
+if __name__ == "__main__":
+    main()

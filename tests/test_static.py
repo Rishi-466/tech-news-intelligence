@@ -1,0 +1,55 @@
+import datetime as dt
+import unittest
+
+from tni.static import article, cluster, merge, ranked, stories, tokens
+
+NOW = dt.datetime(2026, 12, 26, 12, tzinfo=dt.timezone.utc)
+
+
+def art(title, hours_ago=0, outlet="A", **extra):
+    ts = (NOW - dt.timedelta(hours=hours_ago)).isoformat(timespec="seconds")
+    return {"t": title, "u": f"https://x.test/{outlet}/{title}", "o": outlet, "l": "en", "tp": ["world"], "rg": ["world"], "ts": ts, **extra}
+
+
+class StaticEdition(unittest.TestCase):
+    def test_tokens_keep_indic_words_whole(self):
+        self.assertEqual(tokens("బొగ్గు గనిలో పేలుడు: 8 మంది"), ["బొగ్గు", "గనిలో", "పేలుడు", "మంది"])
+
+    def test_cluster_joins_the_same_event_and_nothing_else(self):
+        arts = [art("Finland says object shot down was likely Russian cruise missile", 3),
+                art("Sensex ends flat as IT stocks slip", 2),
+                art("Finland president says object shot down was likely a Russian cruise missile", 1)]
+        g = cluster(arts)
+        self.assertEqual(g[0], g[2])
+        self.assertNotEqual(g[0], g[1])
+
+    def test_cluster_keeps_far_apart_reports_separate(self):
+        g = cluster([art("Sensex ends flat as IT stocks slip", 47), art("Sensex ends flat as IT stocks slip", 1)])
+        self.assertNotEqual(g[0], g[1])
+
+    def test_article_clamps_a_future_date_and_rejects_bad_links(self):
+        feed = ("Outlet", "https://x.test/rss", "en", "tech", "india")
+        key, a = article({"title": "Hello", "link": "https://x.test/a?utm_source=rss", "published_parsed": (2030, 1, 1, 0, 0, 0)}, feed, NOW)
+        self.assertEqual(a["ts"], NOW.isoformat(timespec="seconds"))
+        self.assertIsNone(article({"title": "Hello", "link": "javascript:alert(1)"}, feed, NOW))
+
+    def test_merge_unions_sections(self):
+        articles = {}
+        merge(articles, "k", art("One"))
+        merge(articles, "k", art("One", tp=["business"], rg=["asia"]))
+        self.assertEqual(articles["k"]["tp"], ["business", "world"])
+        self.assertEqual(articles["k"]["rg"], ["asia", "world"])
+
+    def test_ranked_drops_a_tag_only_one_report_of_many_carries(self):
+        members = [art("x", rg=["world"]), art("x", rg=["world"]), art("x", rg=["telangana"])]
+        self.assertEqual(ranked(members, "rg", {"india", "world"}), ["world"])
+
+    def test_stories_count_distinct_outlets_and_drop_reposts(self):
+        title = "Finland says object shot down was likely Russian cruise missile"
+        made = stories({"1": art(title, 3, "A"), "2": art(title, 2, "A"), "3": art(title, 1, "B")}, "en")
+        self.assertEqual(len(made), 1)
+        self.assertEqual((made[0]["n"], len(made[0]["sources"])), (2, 2))
+
+
+if __name__ == "__main__":
+    unittest.main()
