@@ -21,7 +21,7 @@ import httpx
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
 
-from .catalogue import FEEDS
+from .catalogue import FEEDS, INDIA_REGIONS
 from .core import clean_text, normalise_url
 
 OUT = Path(os.environ.get("TNI_OUT", Path(__file__).parent.parent / "web" / "dist" / "data"))
@@ -30,7 +30,8 @@ USER_AGENT = os.environ.get("TNI_USER_AGENT", "tech-news-feed-reader/0.2 (RSS re
 WINDOW = dt.timedelta(hours=48)   # how long an article stays on the site
 LINK = dt.timedelta(hours=36)     # two reports further apart than this are never the same story
 SAME_STORY = 0.5                  # untuned: TF-IDF cosine between two headlines, chosen by eye
-MAX_STORIES = 3000                # per language file
+MAX_STORIES = 2500                # newest stories kept per language file
+PER_TAG = 40                      # and the newest of every topic and region on top of that
 SPLIT = re.compile(r"[\s\-–—:;,.!?\"'“”‘’()\[\]|/]+")
 
 
@@ -153,7 +154,14 @@ def stories(articles: dict, lang: str) -> list:
                         for a in only[:8]],
         })
     out.sort(key=lambda s: s["time"], reverse=True)
-    return out[:MAX_STORIES]
+    # A busy topic must not push a quiet one out of the file: every topic and region keeps its newest few.
+    seen, kept = Counter(), []
+    for i, story in enumerate(out):
+        tags = [("t", t) for t in story["topics"]] + [("r", r) for r in story["regions"]]
+        if i < MAX_STORIES or any(seen[tag] < PER_TAG for tag in tags):
+            kept.append(story)
+        seen.update(tags)
+    return kept
 
 
 def load_state() -> dict:
@@ -209,6 +217,7 @@ def main():
         dump(f"{lang}.json", {"lang": lang, "generated": now.isoformat(timespec="seconds"), "stories": items})
     dump("state.json", {"articles": articles, "feeds": feed_state})
     dump("meta.json", {"generated": now.isoformat(timespec="seconds"), "window_hours": 48, "langs": langs,
+                       "india": sorted(INDIA_REGIONS),
                        "feeds": {"total": len(FEEDS), "ok": len(FEEDS) - len(failed), "failed": failed},
                        "outlets": len({feed[0] for feed, status, _ in results if status["status"] in (200, 304)})})
     print(f"{len(FEEDS) - len(failed)}/{len(FEEDS)} feeds ok, {len(articles)} articles, stories per language: {langs}")
