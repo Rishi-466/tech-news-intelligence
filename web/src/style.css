@@ -5,7 +5,9 @@
   --sun: #ffc531; --tomato: #ff5436; --coral: #ff9b85; --azure: #6db3ff; --mint: #2fd6ae; --lilac: #cdbcff;
   --line: 2.5px solid var(--ink);
   --drop: 5px 5px 0 var(--ink);
-  font-family: "Anek Latin Variable", "Anek Devanagari Variable", "Anek Telugu Variable", system-ui, sans-serif;
+  font-family: "Anek Latin Variable", "Anek Devanagari Variable", "Anek Telugu Variable", "Anek Tamil Variable",
+    "Anek Kannada Variable", "Anek Malayalam Variable", "Anek Bangla Variable", "Anek Gujarati Variable",
+    "Anek Gurmukhi Variable", "Anek Odia Variable", system-ui, sans-serif;
   font-size: 106.25%;
   line-height: 1.45;
 }
@@ -13,8 +15,9 @@
 body { margin: 0; background: var(--paper); color: var(--ink); }
 main { max-width: 78rem; margin: 0 auto; padding: 0 16px 3rem; }
 a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 0.18em; }
-button { font: inherit; color: var(--ink); cursor: pointer; }
-button:focus-visible, a:focus-visible { outline: 3px solid var(--tomato); outline-offset: 3px; }
+button, select, input { font: inherit; color: var(--ink); }
+button, select { cursor: pointer; }
+:is(button, a, select, input):focus-visible { outline: 3px solid var(--tomato); outline-offset: 3px; }
 h1, h2, h3, p, ul, ol { margin: 0; }
 ul, ol { padding: 0; list-style: none; }
 time { font-variant-numeric: tabular-nums; }
@@ -31,6 +34,7 @@ time { font-variant-numeric: tabular-nums; }
 }
 
 /* masthead */
+.mast > div { min-width: 0; }
 .mast {
   display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: end; justify-content: space-between;
   margin-top: 1.25rem; padding: clamp(1rem, 3vw, 1.75rem);
@@ -46,22 +50,32 @@ time { font-variant-numeric: tabular-nums; }
   .live:not(.stopped) i { animation: beat 1.4s ease-in-out infinite; }
   @keyframes beat { 50% { scale: 0.55; } }
 }
-nav { display: flex; gap: 0.6rem; }
-nav button, .tabs button {
+/* languages and topics: one swipeable row on a phone, wrapped rows on a wide screen */
+nav, .chips { display: flex; gap: 0.6rem; min-width: 0; max-width: 100%; padding: 0 6px 6px 0; overflow-x: auto; scrollbar-width: none; }
+nav button, .chips button { flex: none; white-space: nowrap; }
+@media (min-width: 60rem) { nav, .chips { flex-wrap: wrap; overflow: visible; } nav { max-width: 34rem; } }
+
+/* pills: language, topic, clear, show more */
+nav button, .chips button, .clear, .more, .filters select, .filters input {
   min-height: 2.9rem; padding: 0 1.1rem; font-weight: 700;
   background: var(--card); border: var(--line); border-radius: 999px; box-shadow: 3px 3px 0 var(--ink);
-  transition: translate 0.1s, box-shadow 0.1s;
 }
-nav button[aria-pressed="true"], .tabs button[aria-pressed="true"] { translate: 3px 3px; box-shadow: none; }
+nav button, .chips button, .clear, .more { transition: translate 0.1s, box-shadow 0.1s; }
+:is(nav button, .chips button, .clear, .more):hover { translate: -1px -1px; box-shadow: 4px 4px 0 var(--ink); }
+nav button[aria-pressed="true"], .chips button[aria-pressed="true"] { translate: 3px 3px; box-shadow: none; }
 nav button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.chips button[aria-pressed="true"] { background: var(--tomato); }
+.chips b, .more b { margin-left: 0.3rem; padding: 0 0.45rem; background: var(--ink); color: var(--paper); border-radius: 999px; font-variant-numeric: tabular-nums; }
 
-.note { max-width: 75ch; margin-top: 1rem; font-size: 0.88rem; }
+.filters { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-top: 1.3rem; }
+.filters input { flex: 1 1 14rem; min-width: 0; cursor: text; }
+.filters input::placeholder { color: var(--ink); opacity: 0.6; }
+.filters select { flex: 1 1 11rem; max-width: 20rem; background-color: var(--azure); }
+.clear { background: var(--lilac); }
+.chips { margin-top: 0.9rem; }
+
+.note { max-width: 75ch; margin-top: 1rem; font-size: 0.88rem; font-weight: 600; }
 .empty { margin-top: 2rem; font-weight: 700; }
-
-/* filter */
-.tabs { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-top: 1.1rem; }
-.tabs button[aria-pressed="true"] { background: var(--tomato); }
-.tabs b { margin-left: 0.3rem; padding: 0 0.45rem; background: var(--ink); color: var(--paper); border-radius: 999px; font-variant-numeric: tabular-nums; }
 
 /* a story tile */
 .story { background: var(--card); border: var(--line); border-radius: 20px; box-shadow: var(--drop); padding: 1.05rem 1.15rem 1.15rem; transition: translate 0.12s, box-shadow 0.12s; }
@@ -71,34 +85,33 @@ nav button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 0.8rem; }
 .at { padding: 0.05rem 0.6rem; background: var(--ink); color: var(--paper); border-radius: 999px; font-size: 0.8rem; font-weight: 700; white-space: nowrap; }
 
-/* status: one dot per outlet, filled when several outlets carry the story */
+/* one dot per outlet */
 .status { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem; font-size: 0.88rem; font-weight: 700; }
 .tally { display: inline-flex; gap: 3px; }
-.tally i { width: 0.72rem; height: 0.72rem; border-radius: 50%; border: 2px solid var(--ink); }
-.multi_source .tally i { background: var(--ink); }
-.official { font-weight: 500; }
+.tally i { width: 0.72rem; height: 0.72rem; border-radius: 50%; border: 2px solid var(--ink); background: var(--ink); }
 
-.story h2, .story h3 { margin-top: 0.6rem; font-weight: 800; font-stretch: 80%; line-height: 1.08; letter-spacing: -0.01em; text-wrap: balance; }
-.story h3 { font-size: 1.6rem; }
+.story h2, .story h3 { margin-top: 0.6rem; font-weight: 800; font-stretch: 80%; line-height: 1.1; letter-spacing: -0.01em; text-wrap: balance; overflow-wrap: anywhere; }
+.story h3 { font-size: 1.5rem; }
 .plain h3 { font-size: 1.22rem; font-weight: 700; font-stretch: 90%; line-height: 1.2; }
 .story h2 a, .story h3 a { text-decoration: none; }
 .story h2 a:hover, .story h3 a:hover { text-decoration: underline; }
-.dek { margin-top: 0.5rem; font-size: 1.04rem; }
-.ai { margin-top: 0.55rem; font-size: 0.8rem; font-weight: 600; }
-.story:not(.plain) .ai { display: inline-block; padding: 0.05rem 0.6rem; border: 2px solid var(--ink); border-radius: 999px; }
-.sources { margin-top: 0.8rem; padding-top: 0.7rem; border-top: 2px dashed var(--ink); font-size: 0.92rem; }
+/* topic and region of a story: plain words that filter the page; tall enough to tap */
+.tags { display: flex; flex-wrap: wrap; gap: 0 0.9rem; margin: 0.1rem 0 -0.7rem; }
+.tags button { padding: 0.75rem 0; background: none; border: 0; font-size: 0.82rem; font-weight: 700; text-decoration: underline dotted 2px; text-underline-offset: 0.22em; }
+.tags button:hover { text-decoration-style: solid; }
+.sources { margin-top: 1.1rem; padding-top: 0.7rem; border-top: 2px dashed var(--ink); font-size: 0.92rem; }
 .sources li + li { margin-top: 0.35rem; }
 .sources li { overflow-wrap: anywhere; }
 .sources .outlet { font-weight: 800; margin-right: 0.45rem; }
 .sources time { margin-left: 0.45rem; font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
 
-/* front: the lead story and the stories several outlets carry */
+/* front: the most covered story, and the next most covered beside it */
 .front { display: grid; gap: 1.5rem; margin-top: 1.4rem; align-items: start; }
 @media (min-width: 60rem) { .front:not(.solo) { grid-template-columns: 1.85fr 1fr; } }
+.story.lead { background: var(--coral); }
 .lead { padding: clamp(1.25rem, 3.5vw, 2.4rem); border-radius: 28px; box-shadow: 8px 8px 0 var(--ink); }
 .lead:hover { translate: none; box-shadow: 8px 8px 0 var(--ink); }
-.lead h2 { font-size: clamp(2.2rem, 5.6vw, 4.2rem); font-stretch: 75%; line-height: 0.98; margin-top: 1rem; }
-.lead .dek { font-size: 1.25rem; margin-top: 1rem; max-width: 56ch; }
+.lead h2 { font-size: clamp(2rem, 4.8vw, 3.6rem); font-stretch: 75%; line-height: 1; margin-top: 1rem; }
 .front aside { background: var(--card); border: var(--line); border-radius: 20px; box-shadow: var(--drop); padding: 1.05rem 1.15rem 0.4rem; }
 .front aside h2, .river > h2 { display: inline-block; padding: 0.1rem 0.9rem; background: var(--ink); color: var(--paper); border-radius: 999px; font-size: 1.05rem; font-weight: 800; rotate: -1.5deg; }
 .front aside li { padding: 0.8rem 0; border-top: 2px dashed var(--ink); }
@@ -107,21 +120,16 @@ nav button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .front aside a:hover { text-decoration: underline; }
 .front aside span { font-size: 0.82rem; font-weight: 600; }
 
-/* latest: a board of tiles */
+/* latest: a board of tiles, newest first along each row */
 .river { margin-top: 2.6rem; }
-.list { columns: 3 19rem; column-gap: 1.4rem; margin-top: 1.2rem; }
-.list .story { break-inside: avoid; margin-bottom: 1.4rem; scroll-margin-top: 1rem; }
-.story:target { outline: 4px solid var(--ink); outline-offset: 4px; }
-.fresh { outline: 4px solid var(--tomato); outline-offset: 4px; }
-@media (prefers-reduced-motion: no-preference) {
-  .fresh { animation: arrive 0.6s ease-out; }
-  @keyframes arrive { from { scale: 0.92; rotate: -2deg; } }
-}
+.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr)); gap: 1.4rem; align-items: start; margin-top: 1.2rem; }
+.more { display: block; margin: 2rem auto 0; background: var(--sun); }
 
-/* Devanagari and Telugu carry marks above and below the line: give headlines room */
-:is(h1, h2, h3):lang(hi), :is(h1, h2, h3):lang(te) { line-height: 1.3; letter-spacing: 0; }
-.mast h1:lang(hi), .mast h1:lang(te) { font-size: clamp(2rem, 6vw, 4rem); }
-.lead h2:lang(hi), .lead h2:lang(te) { font-size: clamp(1.7rem, 3.9vw, 2.9rem); }
-.story h3:lang(hi), .story h3:lang(te) { font-size: 1.35rem; }
+/* Scripts with marks above and below the line need more room in headlines */
+html:not(:lang(en)) :is(h1, h2, h3) { line-height: 1.35; letter-spacing: 0; }
+html:not(:lang(en)) .mast h1 { font-size: clamp(2rem, 6vw, 4rem); }
+html:not(:lang(en)) .lead h2 { font-size: clamp(1.6rem, 3.6vw, 2.6rem); }
+html:not(:lang(en)) .story h3 { font-size: 1.25rem; }
 
-footer { margin-top: 2rem; font-size: 0.85rem; font-weight: 600; }
+footer { margin-top: 2.5rem; max-width: 75ch; font-size: 0.85rem; font-weight: 600; }
+footer p + p { margin-top: 0.4rem; }

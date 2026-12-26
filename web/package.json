@@ -6,8 +6,15 @@
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
+    "@fontsource-variable/anek-bangla": "^6.0.0",
     "@fontsource-variable/anek-devanagari": "^6.0.0",
+    "@fontsource-variable/anek-gujarati": "^6.0.0",
+    "@fontsource-variable/anek-gurmukhi": "^6.0.0",
+    "@fontsource-variable/anek-kannada": "^6.0.0",
     "@fontsource-variable/anek-latin": "^6.0.0",
+    "@fontsource-variable/anek-malayalam": "^6.0.0",
+    "@fontsource-variable/anek-odia": "^6.0.0",
+    "@fontsource-variable/anek-tamil": "^6.0.0",
     "@fontsource-variable/anek-telugu": "^6.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

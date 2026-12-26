@@ -1,94 +1,117 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/anek-latin/wdth.css";
 import "@fontsource-variable/anek-devanagari";
 import "@fontsource-variable/anek-telugu";
+import "@fontsource-variable/anek-tamil";
+import "@fontsource-variable/anek-kannada";
+import "@fontsource-variable/anek-malayalam";
+import "@fontsource-variable/anek-bangla";
+import "@fontsource-variable/anek-gujarati";
+import "@fontsource-variable/anek-gurmukhi";
+import "@fontsource-variable/anek-odia";
 import "./style.css";
 
-type Source = { outlet: string; kind: "news" | "official"; title: string; url: string; lang: string; time: string };
-type Item = {
-  id: number;
-  updated: string;
-  headline: string | null;
-  explanation: string | null;
-  text_lang: string;
-  translation_pending: boolean;
-  models: string[];
-  status: { key: string; n: number; official: boolean; label: string };
-  sources: Source[];
+// The files tni/static.py writes.
+type Source = { o: string; t?: string; u: string; ts: string }; // t is absent when it equals the story title
+type Story = { id: string; title: string; time: string; n: number; topics: string[]; regions: string[]; sources: Source[] };
+type Meta = { generated: string; langs: Record<string, number>; feeds: { total: number; ok: number }; outlets: number };
+
+const LANG_NAMES: Record<string, string> = {
+  en: "English", hi: "हिन्दी", te: "తెలుగు", ta: "தமிழ்", kn: "ಕನ್ನಡ", ml: "മലയാളം",
+  mr: "मराठी", bn: "বাংলা", gu: "ગુજરાતી", pa: "ਪੰਜਾਬੀ", or: "ଓଡ଼ିଆ", ur: "اردو",
 };
-type Feed = { lang: string; langs: string[]; strings: Record<string, string>; checked: string | null; items: Item[] };
-type Strings = Record<string, string>;
+const WORLD = ["world", "asia", "europe", "africa", "middle-east", "north-america", "latin-america", "uk", "oceania"];
+const PAGE = 60;
+const REFRESH_MS = 5 * 60_000;
+const STALE_MS = 90 * 60_000; // the builder runs every 20 minutes; GitHub can delay a run, so allow a few misses
+const DAY_MS = 24 * 3_600_000;
 
-const LANG_NAMES: Record<string, string> = { en: "English", hi: "हिन्दी", te: "తెలుగు" };
-const STALE_MS = 10 * 60_000; // the reader polls every 2 minutes; 10 minutes of silence means it has stopped
+// Page wording. Hindi and Telugu are drafts that no fluent reader has checked; other languages use English.
+const STRINGS: Record<string, Record<string, string>> = {
+  en: {
+    title: "News Intelligence", popular: "Most covered now", latest: "Latest", allTopics: "All topics",
+    everywhere: "Everywhere", india: "India", world: "World", search: "Search headlines", outlets: "{n} outlets",
+    more: "Show more", updated: "Updated {t}", stale: "Updates have stopped. This is the last copy.",
+    empty: "No headlines match these filters.", clear: "Clear filters", region: "Region", topic: "Topic", language: "Language",
+    counts: "{f} feeds from {o} outlets, checked every 20 minutes.",
+    footer: "Every headline belongs to its publisher and links to the original report. Reports are grouped into one story by matching headline words, so a group can be wrong.",
+  },
+  hi: {
+    title: "न्यूज़ इंटेलिजेंस", popular: "अभी सबसे ज़्यादा कवर", latest: "ताज़ा", allTopics: "सभी विषय",
+    everywhere: "हर जगह", india: "भारत", world: "दुनिया", search: "सुर्खियाँ खोजें", outlets: "{n} स्रोत",
+    more: "और दिखाएँ", updated: "अपडेट {t}", stale: "अपडेट रुक गए हैं। यह आख़िरी प्रति है।",
+    empty: "इन फ़िल्टर से कोई सुर्खी नहीं मिली।", clear: "फ़िल्टर हटाएँ", region: "क्षेत्र", topic: "विषय", language: "भाषा",
+    counts: "{o} स्रोतों के {f} फ़ीड, हर 20 मिनट में जाँचे जाते हैं।",
+    footer: "हर सुर्खी उसके प्रकाशक की है और मूल ख़बर से जुड़ी है। ख़बरें सुर्खियों के मिलते शब्दों से एक कहानी में जोड़ी जाती हैं, इसलिए समूह ग़लत हो सकता है।",
+  },
+  te: {
+    title: "న్యూస్ ఇంటెలిజెన్స్", popular: "ఇప్పుడు ఎక్కువగా కవర్ అవుతున్నవి", latest: "తాజా", allTopics: "అన్ని అంశాలు",
+    everywhere: "అన్ని ప్రాంతాలు", india: "భారత్", world: "ప్రపంచం", search: "శీర్షికల్లో వెతకండి", outlets: "{n} సంస్థలు",
+    more: "మరిన్ని చూపించు", updated: "అప్‌డేట్ {t}", stale: "అప్‌డేట్లు ఆగిపోయాయి. ఇది చివరి ప్రతి.",
+    empty: "ఈ ఫిల్టర్లకు సరిపోయే శీర్షికలు లేవు.", clear: "ఫిల్టర్లు తీసేయి", region: "ప్రాంతం", topic: "అంశం", language: "భాష",
+    counts: "{o} సంస్థల {f} ఫీడ్‌లు, ప్రతి 20 నిమిషాలకు తనిఖీ.",
+    footer: "ప్రతి శీర్షిక దాని ప్రచురణకర్తదే, అసలు వార్తకు లింక్ అవుతుంది. శీర్షికల్లోని పదాల పోలికతో వార్తలను ఒకే కథగా కలుపుతాం, కాబట్టి ఆ కలయిక తప్పు కావచ్చు.",
+  },
+};
 
-function Status({ item, s }: { item: Item; s: Strings }) {
-  return (
-    <p className={`status ${item.status.key}`}>
-      {/* one bar per outlet that carried the story */}
-      <span className="tally" aria-hidden="true">
-        {Array.from({ length: Math.min(item.status.n, 6) }, (_, i) => <i key={i} />)}
-      </span>
-      {item.status.label}
-      {item.status.official && <span className="official">{s.official}</span>}
-    </p>
-  );
-}
+// Topic and region names are shown in English in every language.
+const label = (slug: string) =>
+  slug === "uk" ? "UK" : slug === "top" ? "Top stories" : slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+const getJson = (path: string) =>
+  fetch(path, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))));
 
-function Story({ item, s, clock, lead, fresh }: { item: Item; s: Strings; clock: (iso: string) => string; lead?: boolean; fresh?: boolean }) {
+type TileProps = { story: Story; s: Record<string, string>; clock: (iso: string) => string; lead?: boolean; onTopic: (t: string) => void; onRegion: (r: string) => void };
+
+function Tile({ story, s, clock, lead, onTopic, onRegion }: TileProps) {
   const H = lead ? "h2" : "h3";
-  const first = item.sources[0];
-  // With no checked summary the outlet's own headline stands in as the title, and the list shows the rest.
-  const listed = item.headline ? item.sources : item.sources.slice(1);
+  const first = story.sources[0];
+  const many = story.n > 1;
   return (
-    // a story with our own summary gets a colour block; an outlet headline alone stays plain
-    <article id={`s-${item.id}`} className={`story ${item.headline ? `t${item.id % 5}` : "plain"}${lead ? " lead" : ""}${fresh ? " fresh" : ""}`}>
-      <div className="body">
-        <div className="top">
-          <Status item={item} s={s} />
-          <time className="at" dateTime={item.updated}>{clock(item.updated)}</time>
-        </div>
-        {item.headline ? (
-          <>
-            <H lang={item.text_lang}>{item.headline}</H>
-            <p className="dek" lang={item.text_lang}>{item.explanation}</p>
-            <p className="ai" title={`${s.ai_label} (${item.models.join(" + ")})`}>
-              {s.ai_tag}
-              {item.translation_pending && <>. {s.translation_pending}</>}
-            </p>
-          </>
-        ) : (
-          <>
-            <H lang={first.lang}>
-              <a href={first.url} rel="noopener noreferrer" target="_blank">{first.title}</a>
-            </H>
-            <p className="ai">{first.outlet}: {s.summary_pending}</p>
-          </>
-        )}
-        {listed.length > 0 && (
-          <ul className="sources" aria-label={s.sources}>
-            {listed.map((src) => (
-              <li key={src.url}>
-                <span className="outlet">{src.outlet}{src.kind === "official" && <> ({s.official_tag})</>}</span>
-                <a href={src.url} lang={src.lang} rel="noopener noreferrer" target="_blank">{src.title}</a>
-                <time dateTime={src.time}>{clock(src.time)}</time>
-              </li>
-            ))}
-          </ul>
-        )}
+    // a story several outlets carry gets a colour block; a single report stays plain
+    <article className={`story ${many ? `t${parseInt(story.id.slice(0, 4), 16) % 5}` : "plain"}${lead ? " lead" : ""}`}>
+      <div className="top">
+        <p className="status">
+          {many && (
+            // one dot per outlet that carried the story
+            <span className="tally" aria-hidden="true">
+              {Array.from({ length: Math.min(story.n, 8) }, (_, i) => <i key={i} />)}
+            </span>
+          )}
+          {many ? s.outlets.replace("{n}", String(story.n)) : first.o}
+        </p>
+        <time className="at" dateTime={story.time}>{clock(story.time)}</time>
       </div>
+      <H dir="auto">
+        <a href={first.u} rel="noopener noreferrer" target="_blank">{story.title}</a>
+      </H>
+      <p className="tags">
+        {story.topics.map((t) => <button key={t} onClick={() => onTopic(t)}>{label(t)}</button>)}
+        {story.regions.filter((r) => !story.topics.includes(r)).map((r) => <button key={r} onClick={() => onRegion(r)}>{label(r)}</button>)}
+      </p>
+      {many && (
+        <ul className="sources">
+          {story.sources.map((src) => (
+            <li key={src.u} dir="auto">
+              <span className="outlet">{src.o}</span>
+              <a href={src.u} rel="noopener noreferrer" target="_blank">{src.t ?? story.title}</a>
+              <time dateTime={src.ts}>{clock(src.ts)}</time>
+            </li>
+          ))}
+        </ul>
+      )}
     </article>
   );
 }
 
 function App() {
   const [lang, setLang] = useState(() => localStorage.getItem("lang") ?? "en");
-  const [feed, setFeed] = useState<Feed | null>(null);
+  const [data, setData] = useState<{ lang: string; meta: Meta; stories: Story[] } | null>(null);
   const [error, setError] = useState("");
-  const [several, setSeveral] = useState(false);
-  const [fresh, setFresh] = useState<Set<number>>(new Set());
-  const seen = useRef<Set<number> | null>(null);
+  const [topic, setTopic] = useState("");
+  const [region, setRegion] = useState("");
+  const [query, setQuery] = useState("");
+  const [shown, setShown] = useState(PAGE);
   const [, tick] = useState(0);
 
   useEffect(() => {
@@ -96,136 +119,161 @@ function App() {
     document.documentElement.lang = lang;
     let stale = false;
     const load = () =>
-      fetch(`/feed/${lang}.json`)
-        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-        .then((f: Feed) => {
-          if (stale) return;
-          const ids = new Set(f.items.map((i) => i.id));
-          const arrived = seen.current ? [...ids].filter((id) => !seen.current!.has(id)) : [];
-          if (arrived.length) setFresh(new Set(arrived));
-          seen.current = ids;
-          setFeed(f);
-          setError("");
-        })
+      Promise.all([getJson("data/meta.json"), getJson(`data/${lang}.json`)])
+        .then(([meta, file]) => { if (!stale) { setData({ lang, meta, stories: file.stories }); setError(""); } })
         // a failed refresh keeps the stories already on screen
         .catch((e: Error) => { if (!stale) setError(e.message); });
     load();
-    const timer = setInterval(load, 20_000); // the plan's fallback polling; the SSE stream is week 3
+    const timer = setInterval(load, REFRESH_MS);
     return () => { stale = true; clearInterval(timer); };
   }, [lang]);
 
-  // keeps "checked 40 seconds ago" moving between refreshes
+  // keeps "updated 12 minutes ago" moving between refreshes
   useEffect(() => {
-    const timer = setInterval(() => tick((n) => n + 1), 5_000);
+    const timer = setInterval(() => tick((n) => n + 1), 30_000);
     return () => clearInterval(timer);
   }, []);
 
-  const ready = feed?.lang === lang ? feed : null;
-  const s: Strings = feed?.strings ?? {};
+  const s = STRINGS[lang] ?? STRINGS.en;
+  const ready = data?.lang === lang ? data : null;
+  const now = Date.now();
   // today: the time; an earlier day: the weekday too
   const clock = (iso: string) => {
     const d = new Date(iso);
     const today = d.toDateString() === new Date().toDateString();
     return d.toLocaleString(lang, { ...(today ? {} : { weekday: "short" }), hour: "numeric", minute: "2-digit" });
   };
-  const day = (iso: string) => new Date(iso).toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "long" });
   const rtf = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
-  const age = ready?.checked ? Date.now() - new Date(ready.checked).getTime() : null;
-  const ago = (ms: number) =>
-    ms < 90_000 ? rtf.format(-Math.round(ms / 1000), "second")
-    : ms < 5_400_000 ? rtf.format(-Math.round(ms / 60_000), "minute")
-    : rtf.format(-Math.round(ms / 3_600_000), "hour");
-  const stopped = age === null || age > STALE_MS;
+  const age = ready ? now - new Date(ready.meta.generated).getTime() : 0;
+  const ago = age < 5_400_000 ? rtf.format(-Math.round(age / 60_000), "minute") : rtf.format(-Math.round(age / 3_600_000), "hour");
+  const stopped = age > STALE_MS;
 
-  const all = ready?.items ?? [];
-  const multi = all.filter((i) => i.status.key === "multi_source");
-  const items = several ? multi : all;
-  // Lead: the newest story that several outlets carry and that has a checked summary; then the next best.
-  const lead = items.find((i) => i.headline && i.status.key === "multi_source") ?? items.find((i) => i.headline) ?? items[0];
-  const rail = several ? [] : multi.filter((i) => i !== lead).slice(0, 6);
-  const river = items.filter((i) => i !== lead);
+  const pick = (set: (v: string) => void) => (v: string) => { set(v); setShown(PAGE); };
+  const pickTopic = pick(setTopic), pickRegion = pick(setRegion), pickQuery = pick(setQuery);
+  const pickLang = (code: string) => { setLang(code); setTopic(""); setRegion(""); setQuery(""); setShown(PAGE); };
+
+  const all = ready?.stories ?? [];
+  const inRegion = region ? all.filter((x) => x.regions.includes(region)) : all;
+  const count = (stories: Story[], field: "topics" | "regions") => {
+    const tally = new Map<string, number>();
+    for (const x of stories) for (const v of x[field]) tally.set(v, (tally.get(v) ?? 0) + 1);
+    return [...tally].sort((a, b) => b[1] - a[1]);
+  };
+  const topics = count(inRegion, "topics");
+  const regions = count(all, "regions");
+  const needle = query.trim().toLowerCase();
+  const found = inRegion.filter(
+    (x) => (!topic || x.topics.includes(topic)) &&
+      (!needle || x.title.toLowerCase().includes(needle) || x.sources.some((src) => src.o.toLowerCase().includes(needle))),
+  );
+  // Most covered: stories from the last day that the most outlets carry.
+  const popular = found
+    .filter((x) => x.n > 1 && now - new Date(x.time).getTime() < DAY_MS)
+    .sort((a, b) => b.n - a.n || b.time.localeCompare(a.time))
+    .slice(0, 7);
+  const lead = popular[0] ?? found[0];
+  const rail = popular.slice(1);
+  const river = found.filter((x) => x !== lead);
+  const filtered = Boolean(topic || region || needle);
+  const tile = { s, clock, onTopic: pickTopic, onRegion: pickRegion };
 
   return (
     <>
-    {all.length > 0 && (
-      // decorative repeat of the newest headlines; the same stories are in the page below
-      <div className="ticker" aria-hidden="true">
-        <div>
-          {[0, 1].map((copy) => (
-            <span key={copy}>
-              {all.slice(0, 12).map((i) => <b key={i.id}>{i.headline ?? i.sources[0].title}</b>)}
-            </span>
-          ))}
-        </div>
-      </div>
-    )}
-    <main>
-      <header className="mast">
-        <div>
-          <h1>{s.title ?? "Tech News Intelligence"}</h1>
-          <p className="dateline">
-            {day(new Date().toISOString())}
-            {ready && (
-              <span className={`live${stopped ? " stopped" : ""}`}>
-                <i aria-hidden="true" />
-                {age !== null && s.checked ? s.checked.replace("{t}", ago(age)) : s.stale}
-              </span>
-            )}
-          </p>
-        </div>
-        <nav aria-label="Language">
-          {Object.entries(LANG_NAMES).map(([code, name]) => (
-            <button key={code} lang={code} aria-pressed={code === lang} onClick={() => setLang(code)}>{name}</button>
-          ))}
-        </nav>
-      </header>
-
-      {error && <p role="alert" className="note">Could not refresh the feed: {error}</p>}
-      {ready && stopped && age !== null && <p className="note">{s.stale}</p>}
-      {ready && (
-        <p className="note">
-          {s.ai_label}
-          {s.mt_notice && <> {s.mt_notice}</>}
-        </p>
-      )}
-
-      {ready && (
-        <div className="tabs" role="group" aria-label={s.sources}>
-          <button aria-pressed={!several} onClick={() => setSeveral(false)}>{s.all} <b>{all.length}</b></button>
-          <button aria-pressed={several} onClick={() => setSeveral(true)}>{s.several} <b>{multi.length}</b></button>
-        </div>
-      )}
-      {ready && items.length === 0 && <p className="empty">{s.empty}</p>}
-
-      {lead && (
-        <section className={`front${rail.length ? "" : " solo"}`}>
-          <Story item={lead} s={s} clock={clock} lead />
-          {rail.length > 0 && (
-            <aside aria-label={s.several}>
-              <h2>{s.several}</h2>
-              <ol>
-                {rail.map((i) => (
-                  <li key={i.id}>
-                    <a href={`#s-${i.id}`} lang={i.headline ? i.text_lang : i.sources[0].lang}>{i.headline ?? i.sources[0].title}</a>
-                    <span>{i.status.label}</span>
-                  </li>
-                ))}
-              </ol>
-            </aside>
-          )}
-        </section>
-      )}
-
-      {river.length > 0 && (
-        <section className="river" aria-label={s.latest}>
-          <h2>{s.latest}</h2>
-          <div className="list">
-            {river.map((item) => <Story key={item.id} item={item} s={s} clock={clock} fresh={fresh.has(item.id)} />)}
+      {all.length > 0 && (
+        // decorative repeat of headlines that are in the page below
+        <div className="ticker" aria-hidden="true">
+          <div>
+            {[0, 1].map((copy) => (
+              <span key={copy}>{(popular.length > 3 ? popular : found.slice(0, 12)).map((x) => <b key={x.id}>{x.title}</b>)}</span>
+            ))}
           </div>
-        </section>
+        </div>
       )}
-      <footer>{s.footer}</footer>
-    </main>
+      <main>
+        <header className="mast">
+          <div>
+            <h1>{s.title}</h1>
+            <p className="dateline">
+              {new Date().toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "long" })}
+              {ready && (
+                <span className={`live${stopped ? " stopped" : ""}`}>
+                  <i aria-hidden="true" />
+                  {s.updated.replace("{t}", ago)}
+                </span>
+              )}
+            </p>
+          </div>
+          <nav aria-label={s.language}>
+            {Object.entries(LANG_NAMES)
+              .filter(([code]) => !ready || ready.meta.langs[code])
+              .map(([code, name]) => (
+                <button key={code} lang={code} aria-pressed={code === lang} onClick={() => pickLang(code)}>{name}</button>
+              ))}
+          </nav>
+        </header>
+
+        {error && <p role="alert" className="note">Could not refresh the headlines: {error}</p>}
+        {ready && stopped && <p role="status" className="note">{s.stale}</p>}
+
+        {ready && (
+          <div className="filters">
+            <select aria-label={s.region} value={region} onChange={(e) => pickRegion(e.target.value)}>
+              <option value="">{s.everywhere}</option>
+              {[false, true].map((world) => (
+                <optgroup key={String(world)} label={world ? s.world : s.india}>
+                  {regions.filter(([r]) => WORLD.includes(r) === world).map(([r, n]) => <option key={r} value={r}>{label(r)} ({n})</option>)}
+                </optgroup>
+              ))}
+            </select>
+            <input type="search" aria-label={s.search} placeholder={s.search} value={query} onChange={(e) => pickQuery(e.target.value)} />
+            {filtered && <button className="clear" onClick={() => { pickTopic(""); setRegion(""); setQuery(""); }}>{s.clear}</button>}
+          </div>
+        )}
+        {ready && (
+          <div className="chips" role="group" aria-label={s.topic}>
+            <button aria-pressed={!topic} onClick={() => pickTopic("")}>{s.allTopics} <b>{inRegion.length}</b></button>
+            {topics.map(([t, n]) => (
+              <button key={t} aria-pressed={t === topic} onClick={() => pickTopic(t === topic ? "" : t)}>{label(t)} <b>{n}</b></button>
+            ))}
+          </div>
+        )}
+        {ready && found.length === 0 && <p className="empty">{s.empty}</p>}
+
+        {lead && (
+          <section className={`front${rail.length ? "" : " solo"}`}>
+            <Tile story={lead} lead {...tile} />
+            {rail.length > 0 && (
+              <aside aria-label={s.popular}>
+                <h2>{s.popular}</h2>
+                <ol>
+                  {rail.map((x) => (
+                    <li key={x.id}>
+                      <a href={x.sources[0].u} dir="auto" rel="noopener noreferrer" target="_blank">{x.title}</a>
+                      <span>{s.outlets.replace("{n}", String(x.n))}</span>
+                    </li>
+                  ))}
+                </ol>
+              </aside>
+            )}
+          </section>
+        )}
+
+        {river.length > 0 && (
+          <section className="river" aria-label={s.latest}>
+            <h2>{s.latest}</h2>
+            <div className="list">
+              {river.slice(0, shown).map((x) => <Tile key={x.id} story={x} {...tile} />)}
+            </div>
+            {river.length > shown && (
+              <button className="more" onClick={() => setShown(shown + PAGE)}>{s.more} <b>{river.length - shown}</b></button>
+            )}
+          </section>
+        )}
+        <footer>
+          {ready && <p>{s.counts.replace("{f}", String(ready.meta.feeds.ok)).replace("{o}", String(ready.meta.outlets))}</p>}
+          <p>{s.footer}</p>
+        </footer>
+      </main>
     </>
   );
 }
