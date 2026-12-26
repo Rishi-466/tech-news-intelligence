@@ -41,6 +41,9 @@ def tokens(text: str) -> list:
 
 def fetch(feed, known: dict):
     """One conditional GET. Returns (feed state, entries). A failure is recorded, never retried around."""
+    now = dt.datetime.now(dt.timezone.utc)
+    if known.get("status") == 403 and known.get("until", "") > now.isoformat():
+        return known, []  # the publisher refused us: leave it alone for a day
     headers = {"User-Agent": USER_AGENT}
     if known.get("etag"):
         headers["If-None-Match"] = known["etag"]
@@ -52,6 +55,8 @@ def fetch(feed, known: dict):
         return {"status": type(e).__name__}, []
     if r.status_code == 304:
         return {**known, "status": 304}, []
+    if r.status_code == 403:
+        return {"status": 403, "until": (now + dt.timedelta(days=1)).isoformat()}, []
     if r.status_code != 200:
         return {"status": r.status_code}, []
     entries = feedparser.parse(r.content).entries
@@ -205,7 +210,7 @@ def main():
     dump("state.json", {"articles": articles, "feeds": feed_state})
     dump("meta.json", {"generated": now.isoformat(timespec="seconds"), "window_hours": 48, "langs": langs,
                        "feeds": {"total": len(FEEDS), "ok": len(FEEDS) - len(failed), "failed": failed},
-                       "outlets": len({f[0] for f in FEEDS})})
+                       "outlets": len({feed[0] for feed, status, _ in results if status["status"] in (200, 304)})})
     print(f"{len(FEEDS) - len(failed)}/{len(FEEDS)} feeds ok, {len(articles)} articles, stories per language: {langs}")
     for f in failed:
         print(f"  skipped {f['status']}: {f['outlet']} {f['url']}")
