@@ -2,7 +2,78 @@
 
 A live tech-news feed for India with no language barrier, where every story is tied to the source document behind it.
 
-> **Status: planning.** This repository holds the research and build plan. No code has been written yet. Every number below is a target or an estimate from the plan, not a measured result. The full plan, with sources, is in [docs/PLAN.md](docs/PLAN.md).
+> **Status: week 1 runs on one laptop; nothing is deployed.** A local pipeline polls the plan's feeds, groups articles into stories, writes an English headline and explanation with an untuned baseline model, translates them into Hindi and Telugu with a temporary stand-in translator, and serves a page with a language switch. What was measured in one run is under [What works today](#what-works-today). Every other section describes the plan: its numbers are targets or estimates, not results. The full plan, with sources, is in [docs/PLAN.md](docs/PLAN.md).
+
+## What works today
+
+Week 1 of the plan, run locally. No server is rented, nothing is deployed, and no reader has seen it.
+
+### Run it
+
+Needs Docker (running), [uv](https://docs.astral.sh/uv/), Node and about 8 GB of disk for model downloads.
+
+```
+make setup      # Python 3.11 virtualenv, dependencies, build the page (once)
+make pipeline   # start Postgres, then poll, cluster, summarise and translate until Ctrl-C
+make serve      # in a second terminal: page and JSON on http://127.0.0.1:8000
+make test       # unit tests
+make stats      # source health, counts and measured latencies from the database
+```
+
+### What it does
+
+1. Polls 22 feeds from the plan (12 news outlets every 2 minutes, 10 official sources every 5) with `ETag` and `If-Modified-Since`. A feed that answers 403 is switched off, not worked around; other failures back off exponentially.
+2. Keeps the feed title and a description of at most 500 characters. No article text and no images are fetched or stored.
+3. Drops repeated URLs after normalisation, and near-identical items from the same outlet (SimHash).
+4. Attaches each article to the story of the most similar article from the last 72 hours (multilingual sentence embeddings in pgvector, cosine 0.72 or more, plus a shared name or number), or opens a new story.
+5. Writes an English headline (12 words or fewer) and explanation (40 words or fewer) from up to three reports. The text is published only if every number and capitalised name in it occurs in the reports and it does not repeat eight consecutive words of a report. Otherwise the story shows "Summary pending" with the outlets' own headlines.
+6. Translates the headline and explanation into Hindi and Telugu. A translation is published only if it is in the target script and keeps every number; otherwise the page shows the English text, marked as such.
+7. Serves `/feed/en.json`, `/feed/hi.json`, `/feed/te.json` and a React page with a language switch. Each story lists the outlets as links with their own untranslated headlines, an instant status, and an "AI-generated" label on machine-written text.
+
+The instant status is code only: "Single report" or "Reported by N outlets" from the count of distinct outlets, and a separate note when the story includes an item from an allow-listed official feed. No primary-source check exists yet, so "Confirmed by primary source", "Company-stated", "Contradicted" and "Cannot verify" are never shown.
+
+### Measured in one run
+
+One run on 26 December 2026, 40 minutes, on an Apple M5 laptop with 16 GB of memory. These numbers describe that run only.
+
+| What | Result |
+|---|---|
+| Feeds polled / failed | 22 / 0 |
+| Articles stored | 498: 233 from 12 news outlets, 265 from 7 official feeds. Three official feeds (OpenAI, Google blog, GitHub blog) had nothing from the last 72 hours |
+| Stories | 328: 204 with at least one news outlet (listed on the page), 124 with official items only (not listed) |
+| Stories reported by two or more outlets | 19 of 204 |
+| Summaries that passed the checks | 65 of 204 (32%). The other 139 show "Summary pending": 105 used a name or number not in the reports, 22 were too long, 12 copied a report's wording |
+| Stories published in all three languages | 64 of 204. One Telugu translation was rejected because a number changed |
+| New item after start-up (1 story) | English 2.4 s after the poll that found it; Hindi and Telugu 11.9 s after that poll. The poll found it 3 min 31 s after the outlet's own timestamp, so outlet timestamp to three languages was 3 min 43 s |
+| Start-up backlog (203 stories found by the first poll) | 8 min 29 s to process all of them. English was out within 5 minutes of the poll for 120 of 203; of the 63 that reached all three languages, 35 did so within 5 minutes |
+| Feed JSON from the local server | About 10 ms per request (3 requests, same machine) |
+| Unit tests | 19 pass |
+
+Week 1's bar is "a published item shows on a page in three languages within 5 minutes". The one new item that arrived during the run met it. One item is not evidence that it holds in general, two thirds of stories get no machine summary at all, and the start-up backlog did not finish inside 5 minutes.
+
+### Where it differs from the plan
+
+| Plan | What runs today | Why |
+|---|---|---|
+| Fine-tuned summariser | `Qwen/Qwen2.5-1.5B-Instruct`, untuned, greedy decoding. **Temporary baseline** | The plan's week-1 baseline is an untuned model. FLAN-T5-base, the plan's first candidate, was tried on 40 live items: with beam search 2 of 40 passed the checks, mostly because it copies the report's wording; with sampling more passed but it invented facts. The plan also lists a Qwen model of about 1B parameters |
+| IndicTrans2 | `facebook/nllb-200-distilled-600M` (CC-BY-NC 4.0). **Temporary baseline** | `ai4bharat/indictrans2-en-indic-dist-200M` is a gated repository on Hugging Face and the account on the build machine is not on its access list (HTTP 403). Someone has to request access on the model page. The page says "temporary baseline model" above every Hindi and Telugu feed |
+| One always-on server | A laptop | Week 1 was scoped to run locally |
+| Job table with `FOR UPDATE SKIP LOCKED` | One process; the rows themselves mark pending work | One worker needs no queue yet |
+| 20 news feeds and 8 official feeds | 12 news and 10 official | The plan lists 14 working news feeds. Hacker News is a discovery signal, not an outlet, and Gizbot Telugu answered 403. See `tni/feeds.py` |
+| SSE and CDN | The page re-fetches the JSON every 20 seconds | Week 3 |
+
+### Known gaps
+
+- **The summaries can be wrong.** The checks catch invented names and numbers. They cannot catch a wrong claim built from words that are in the report. Seen in this run: a report that a board approved 23 firms and has disbursed ₹3,406 crore to 45 companies, 34 of them start-ups, became "approved funding for 23 new companies, including 34 startups and four listed firms totaling ₹3,406 crore"; and a report that one analyst expects Apple to release 15 to 20 products became "Apple plans to launch 15-20 new devices". Every number in both passed the check. Nobody has rated the summaries.
+- **The translations are unreviewed.** No fluent speaker has read the Hindi or Telugu output. Names are transliterated by the model with no glossary, and only numbers are checked.
+- **The Hindi and Telugu interface strings are drafts.** They are in the fixed string table in `tni/core.py`, marked as needing a fluent speaker's review.
+- **Clustering is not evaluated.** The threshold was picked by eye. Reading the output showed both wrong merges and missed merges. The plan's labelled set of 150 stories does not exist yet.
+- **"Reported by N outlets" counts outlet names.** Two outlets running the same agency copy count as two.
+- **The official-source note was never triggered.** In this run no story combined a news report with an official item, so that path is covered by a unit test only.
+- **One sample for fresh-item latency.** Only one new news item arrived in the 31 minutes after start-up.
+- The reader's User-Agent is generic. The plan asks for one with a contact URL; set `TNI_USER_AGENT` before any public run.
+- No robots and terms log, no language detection (every feed is English), no Noto web fonts (system fonts are used), no training-set collection.
+- Not started: everything in weeks 2 to 4.
 
 ## The idea
 
@@ -122,7 +193,7 @@ These tiers are a hypothesis until the team's own ratings exist.
 
 ## Targets
 
-None of these have been measured yet.
+These are the plan's targets. None has been met or tested under the plan's conditions. The only measurements so far are the week-1 timings under [What works today](#what-works-today), taken on a laptop with baseline models.
 
 | Area | Target |
 |---|---|
@@ -138,6 +209,8 @@ None of these have been measured yet.
 Evaluation uses frozen golden sets: 1,000 articles for clustering, 200 stories for summaries, 200 reference translations per launch language, 150 stories for verification, and 50 red-team cases (a fake press release on a look-alike domain, the same funding round reported as $10 million and ₹10 crore, a "launch" that is only an announcement of a future launch). A pull request fails if the unsupported-fact rate, the preservation rate or primary-source precision drops.
 
 ## Planned stack
+
+What week 1 actually runs, and where it differs from this table, is listed under [What works today](#what-works-today).
 
 | Layer | Choice |
 |---|---|
@@ -175,6 +248,8 @@ A four-week build, tech news only:
 | 3 | Live feed, toasts, in-place status updates, story page, language switch, review queue, latency dashboard | Latency targets met for 3 consecutive days |
 | 4 | Human ratings for Hindi and Telugu, golden sets, CI gates, model cards, consent flow, fallbacks tested | A stranger can open the site in Telugu, watch an item arrive, see its status change, and open the primary document |
 
+Week 1 state: the pipeline, the baseline models and the page exist and run locally, with the substitutions and gaps listed under [What works today](#what-works-today). Weeks 2 to 4 are not started.
+
 The plan warns that this is a lot for four weeks. If time runs short, the first cuts are web push and the beta languages. The golden sets, the per-language labels and the "cannot verify" path are never cut.
 
 Later phases add the eleven experimental languages, funding and research claims, and a second topic area.
@@ -182,8 +257,15 @@ Later phases add the eleven experimental languages, funding and research claims,
 ## Repository layout
 
 ```
-docs/PLAN.md   Full research and build plan, with sources and evidence marks
-README.md      This file
+docs/PLAN.md         Full research and build plan, with sources and evidence marks
+tni/core.py          Pure logic: URL normalisation, SimHash, clustering rule, output checks,
+                     instant status, the fixed string table for English, Hindi and Telugu
+tni/feeds.py         The feed list, and which planned feeds are left out and why
+tni/schema.sql       Postgres schema (pgvector for article embeddings)
+tni/pipeline.py      Write path: poll, dedup, cluster, summarise, translate; `stats` command
+tni/api.py           Read path: JSON feed per language and the built page
+web/                 React and TypeScript page
+tests/test_core.py   Unit tests for tni/core.py
+docker-compose.yml   Local Postgres with pgvector
+Makefile             setup, pipeline, serve, stats, test
 ```
-
-Code will be added here as the build starts.
