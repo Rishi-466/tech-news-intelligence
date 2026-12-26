@@ -11,7 +11,7 @@ A GitHub Actions workflow runs about every 20 minutes. It reads the feeds, write
 
 ### How it works
 
-1. `tni/catalogue.py` lists 962 RSS feeds from 302 outlets, under 77 topics and 80 regions. Every feed was fetched and checked for recent items before it was added. Each feed carries a language, a topic and a region, taken from the section of the outlet it belongs to (for example The Hindu's Telangana feed, or BBC Sport's cricket feed).
+1. `tni/catalogue.py` lists 961 RSS feeds from 302 outlets, under 77 topics and 80 regions. Every feed was fetched and checked for recent items before it was added. Each feed carries a language, a topic and a region, taken from the section of the outlet it belongs to (for example The Hindu's Telangana feed, or BBC Sport's cricket feed).
 2. `tni/static.py` fetches every feed with `ETag` and `If-Modified-Since`, one feed at a time per publisher. It keeps the headline, link, outlet and time. No article text and no images.
 3. It reads the previous run's articles back from the live site, adds the new ones and drops anything older than 48 hours. This is the only state, so nothing is stored anywhere else.
 4. Within each language, a report joins the story of the most similar earlier headline from the last 36 hours (TF-IDF cosine of 0.5 or more), or starts a new story. A story shows how many distinct outlets carry it.
@@ -42,7 +42,7 @@ Each language file holds the newest 2,500 stories plus the newest 40 of every to
 - **GitHub pauses scheduled workflows in a repository with no commits for 60 days.** One click on the Actions tab turns it back on.
 - **A topic or region is the feed's desk, not the story's subject.** A Hyderabad paper's general feed counts as Telangana even when the story is about another country. A grouped story keeps only the tags that at least half of its reports share.
 - **Grouping can be wrong**, and "N outlets" counts outlet names: two outlets running the same agency copy count as two.
-- **Coverage is uneven.** 640 of the 962 feeds are English, and Assamese has 3 feeds. Sports has at least one feed in every language, but only one in Assamese. Most topics exist only in English, Hindi and Telugu. Topic and region names are shown in English in every language.
+- **Coverage is uneven.** 640 of the 961 feeds are English, and Assamese has 3 feeds. Sports has at least one feed in every language, but only one in Assamese. Most topics exist only in English, Hindi and Telugu. Topic and region names are shown in English in every language.
 - **The Hindi and Telugu page wording is a draft** that no fluent reader has checked. The other languages use English wording around native headlines.
 - **No summaries and no translation.** The models from the experiment need about 8 GB of memory, which no free host offers. Each language shows what its own publishers wrote.
 - The reader's User-Agent is generic, with no contact address.
@@ -316,7 +316,7 @@ tni/feeds.py         The feed list, and which planned feeds are left out and why
 tni/schema.sql       Postgres schema (pgvector for article embeddings)
 tni/pipeline.py      Write path: poll, dedup, cluster, summarise, translate; `stats` command
 tni/api.py           Read path: JSON feed per language and the built page
-tni/catalogue.py     Live site: the 962 feeds with language, topic and region
+tni/catalogue.py     Live site: the 961 feeds with language, topic and region
 tni/static.py        Live site: fetch, group, write the JSON files
 .github/workflows/publish.yml   Live site: build and publish every 20 minutes
 worker/              Serves the live site at news.rishikas.cv and triggers the 20-minute rebuild

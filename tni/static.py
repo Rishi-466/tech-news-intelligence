@@ -48,9 +48,18 @@ SPORT_WORDS = re.compile(
     re.I)
 
 
+# ponytail: English only. Headlines that name a sport but are about government, crime or films stay out of Sports.
+NOT_SPORT = re.compile(
+    r"\b(ministers?|govt|government|cm|pm|hm|mla|mp|review|court|police|arrest\w*|betting|scam|fraud|killed|dead|dies|death|"
+    r"films?|movies?|box office|trailer|release[sd]?|actor|actress|accreditation|stampede)\b", re.I)
+
+
 def tag_sport(a: dict):
     """Add the sports topic to an article whose headline names a sport, whatever feed carried it."""
-    if not SPORT_TOPICS & set(a["tp"]) and SPORT_WORDS.search(a["t"]):
+    if NOT_SPORT.search(a["t"]):
+        if len(a["tp"]) > 1 and "sports" in a["tp"]:
+            a["tp"].remove("sports")  # also undoes a tag an earlier run saved
+    elif not SPORT_TOPICS & set(a["tp"]) and SPORT_WORDS.search(a["t"]):
         a["tp"].append("sports")
 
 

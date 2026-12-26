@@ -89,8 +89,9 @@ FEEDS = [
     *_expand("Business Standard", "en", "https://www.business-standard.com/rss/{}.rss", [
         ("latest", "business", "india"), ("markets-106", "markets", "india"), ("economy-102", "economy", "india"),
         ("companies-101", "business", "india"), ("technology-108", "tech", "india"), ("finance-103", "personal-finance", "india"),
-        ("india-news-216", "india", "india"), ("world-news-221", "world", "world"), ("sports-217", "sports", "india"),
-        ("education-222", "education", "india"), ("health-218", "health", "india"),
+        ("india-news-216", "india", "india"), ("world-news-221", "world", "world"),
+        # the number picks the section, not the word before it: 217 is Industry and 218 is Cricket (checked by feed title)
+        ("industry-217", "business", "india"), ("cricket-218", "cricket", "india"),
     ]),
     *_expand("News18", "en", "https://www.news18.com/rss/{}.xml", [
         ("india", "india", "india"), ("world", "world", "world"), ("business", "business", "india"),

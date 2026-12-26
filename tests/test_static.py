@@ -39,6 +39,11 @@ class StaticEdition(unittest.TestCase):
         self.assertEqual(topics("विराट कोहली ने क्रिकेट में नया रिकॉर्ड बनाया"), ["world", "sports"])
         self.assertEqual(topics("ICC issues warrant; minister to contest the charge"), ["world"])
         self.assertEqual(topics("India win the Test series", "cricket"), ["cricket"])
+        self.assertEqual(topics("HM Amit Shah to review preparations for Olympics, CWG in Gujarat today"), ["world"])
+        self.assertEqual(topics("Monster locks a 2027 release; star returns to post IPL slot"), ["world"])
+        saved = art("Minister to review Olympics plan", tp=["india", "sports"])
+        tag_sport(saved)
+        self.assertEqual(saved["tp"], ["india"])
 
     def test_merge_unions_sections(self):
         articles = {}
