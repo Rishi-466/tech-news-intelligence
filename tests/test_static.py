@@ -1,6 +1,10 @@
 import datetime as dt
 import unittest
+from unittest import mock
 
+import httpx
+
+from tni import static
 from tni.static import article, cluster, merge, ranked, stories, tag_sport, tokens
 
 NOW = dt.datetime(2026, 12, 26, 12, tzinfo=dt.timezone.utc)
@@ -61,6 +65,21 @@ class StaticEdition(unittest.TestCase):
         made = stories({"1": art(title, 3, "A"), "2": art(title, 2, "A"), "3": art(title, 1, "B")}, "en")
         self.assertEqual(len(made), 1)
         self.assertEqual((made[0]["n"], len(made[0]["sources"])), (2, 2))
+
+
+class LoadState(unittest.TestCase):
+    def answer(self, *codes):
+        replies = [httpx.Response(c, json={"articles": {"k": {}}}) for c in codes]
+        return mock.patch.multiple(static, SITE="https://x", time=mock.Mock(),
+                                   httpx=mock.Mock(get=mock.Mock(side_effect=replies), HTTPError=httpx.HTTPError))
+
+    def test_a_failed_download_is_retried_and_never_taken_for_an_empty_site(self):
+        with self.answer(503, 200):
+            self.assertEqual(static.load_state(), {"articles": {"k": {}}})
+        with self.answer(404):
+            self.assertEqual(static.load_state(), {})
+        with self.answer(503, 503, 503), self.assertRaises(SystemExit):
+            static.load_state()
 
 
 if __name__ == "__main__":

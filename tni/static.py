@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sys
+import time
 from collections import Counter, defaultdict
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -196,12 +197,19 @@ def stories(articles: dict, lang: str) -> list:
 
 def load_state() -> dict:
     if SITE:
-        try:
-            r = httpx.get(f"{SITE}/data/state.json", timeout=30, follow_redirects=True)
-            if r.status_code == 200:
-                return r.json()
-        except (httpx.HTTPError, ValueError):
-            pass
+        # A failed download must not pass for "nothing saved": that would publish the site with two
+        # days of stories gone. Only a 404, the very first run, means there is nothing yet.
+        for wait in (0, 5, 20):
+            time.sleep(wait)
+            try:
+                r = httpx.get(f"{SITE}/data/state.json", timeout=30, follow_redirects=True)
+                if r.status_code == 200:
+                    return r.json()
+                if r.status_code == 404:
+                    return {}
+            except (httpx.HTTPError, ValueError):
+                pass
+        sys.exit("could not read the saved articles from the live site: keeping the site as it is")
     try:
         return json.loads((OUT / "state.json").read_text())
     except (OSError, ValueError):
