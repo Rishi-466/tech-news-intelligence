@@ -1,0 +1,10 @@
+{
+  // The same site at news.nikshith.cv. Deploy from the Cloudflare account that owns nikshith.cv:
+  //   npx wrangler deploy -c wrangler.nikshith.jsonc
+  // No cron and no secret here: the rebuild is triggered once, by the news.rishikas.cv Worker.
+  "name": "news-nikshith-cv",
+  "main": "index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "news.nikshith.cv", "custom_domain": true }]
+}
