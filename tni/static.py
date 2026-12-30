@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 import time
 from collections import Counter, defaultdict
@@ -33,6 +34,9 @@ LINK = dt.timedelta(hours=36)     # two reports further apart than this are neve
 SAME_STORY = 0.5                  # untuned: TF-IDF cosine between two headlines, chosen by eye
 MAX_STORIES = 2500                # newest stories kept per language file
 PER_TAG = 40                      # and the newest of every topic and region on top of that
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))  # a day on the site is a day in India
+DAY_STORIES = 150                 # stories kept per language in a finished day's edition
+KEEP_DAYS = 60                    # editions older than this are dropped
 SPLIT = re.compile(r"[\s\-–—:;,.!?\"'“”‘’()\[\]|/]+")
 
 
@@ -195,6 +199,48 @@ def stories(articles: dict, lang: str) -> list:
     return kept
 
 
+def day_edition(articles: dict, day: dt.date) -> dict:
+    """{language: stories} for one day in India: the stories the most outlets carried, then the latest."""
+    start = dt.datetime.combine(day, dt.time(), IST)
+    todays = {k: a for k, a in articles.items()
+              if start <= dt.datetime.fromisoformat(a["ts"]) < start + dt.timedelta(days=1)}
+    edition = {}
+    for lang in sorted({a["l"] for a in todays.values()}):
+        items = stories(todays, lang)
+        items.sort(key=lambda s: (s["n"], s["time"]), reverse=True)
+        edition[lang] = items[:DAY_STORIES]
+    return edition
+
+
+def archive(articles: dict, now: dt.datetime, root: Path) -> dict:
+    """Save yesterday's edition once and drop the ones past KEEP_DAYS. Returns {"days": {day: {language: stories}}}.
+
+    The site only carries 48 hours of articles forward, so a day that is not saved the day after is gone.
+    ponytail: a day is saved as it stands on the first run after midnight in India; if the saved articles
+    were lost that week the edition is thin. Check the window covers the whole day if that ever shows.
+    """
+    try:
+        index = json.loads((root / "index.json").read_text())
+    except (OSError, ValueError):
+        index = {"days": {}}
+    day = (now.astimezone(IST) - dt.timedelta(days=1)).date()
+    if day.isoformat() not in index["days"]:
+        edition = day_edition(articles, day)
+        if edition:
+            (root / day.isoformat()).mkdir(parents=True, exist_ok=True)
+            for lang, items in edition.items():
+                (root / day.isoformat() / f"{lang}.json").write_text(json.dumps(
+                    {"lang": lang, "day": day.isoformat(), "stories": items}, ensure_ascii=False, separators=(",", ":")))
+            index["days"][day.isoformat()] = {lang: len(items) for lang, items in edition.items()}
+    oldest = (day - dt.timedelta(days=KEEP_DAYS)).isoformat()
+    for old in [d for d in index["days"] if d < oldest]:
+        shutil.rmtree(root / old, ignore_errors=True)
+        del index["days"][old]
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "index.json").write_text(json.dumps(index, separators=(",", ":")))
+    return index
+
+
 def load_state() -> dict:
     if SITE:
         # A failed download must not pass for "nothing saved": that would publish the site with two
@@ -254,11 +300,13 @@ def main():
         langs[lang] = len(items)
         dump(f"{lang}.json", {"lang": lang, "generated": now.isoformat(timespec="seconds"), "stories": items})
     dump("state.json", {"articles": articles, "feeds": feed_state})
+    editions = archive(articles, now, OUT / "archive")  # the workflow keeps this folder on the archive branch
     dump("meta.json", {"generated": now.isoformat(timespec="seconds"), "window_hours": 48, "langs": langs,
                        "india": sorted(INDIA_REGIONS),
                        "feeds": {"total": len(FEEDS), "ok": len(FEEDS) - len(failed), "failed": failed},
                        "outlets": len({feed[0] for feed, status, _ in results if status["status"] in (200, 304)})})
     print(f"{len(FEEDS) - len(failed)}/{len(FEEDS)} feeds ok, {len(articles)} articles, stories per language: {langs}")
+    print(f"earlier editions kept: {len(editions['days'])}")
     for f in failed:
         print(f"  skipped {f['status']}: {f['outlet']} {f['url']}")
 

@@ -1,5 +1,8 @@
 import datetime as dt
+import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import httpx
@@ -65,6 +68,34 @@ class StaticEdition(unittest.TestCase):
         made = stories({"1": art(title, 3, "A"), "2": art(title, 2, "A"), "3": art(title, 1, "B")}, "en")
         self.assertEqual(len(made), 1)
         self.assertEqual((made[0]["n"], len(made[0]["sources"])), (2, 2))
+
+
+class Archive(unittest.TestCase):
+    def art(self, ts, title, outlet="A"):
+        return {"t": title, "u": f"https://x/{title}", "o": outlet, "l": "en", "tp": ["top"], "rg": ["india"], "ts": ts}
+
+    def test_yesterday_in_india_is_saved_once_and_old_editions_are_dropped(self):
+        now = dt.datetime(2026, 12, 30, 1, 0, tzinfo=dt.timezone.utc)  # 30 Dec 06:30 in India
+        articles = {
+            "a": self.art("2026-12-28T19:00:00+00:00", "Budget passed in the house"),        # 29 Dec 00:30 IST
+            "b": self.art("2026-12-29T10:00:00+00:00", "Budget passed in the house today", "B"),
+            "c": self.art("2026-12-29T12:00:00+00:00", "Rain floods the old city"),
+            "d": self.art("2026-12-28T18:00:00+00:00", "The day before"),                    # 28 Dec 23:30 IST
+            "e": self.art("2026-12-29T19:00:00+00:00", "Already today"),                     # 30 Dec 00:30 IST
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "2026-10-01").mkdir()
+            (root / "index.json").write_text(json.dumps({"days": {"2026-10-01": {"en": 3}}}))
+            index = static.archive(articles, now, root)
+            self.assertEqual(index["days"], {"2026-12-29": {"en": 2}})
+            self.assertFalse((root / "2026-10-01").exists())
+            saved = json.loads((root / "2026-12-29" / "en.json").read_text())["stories"]
+            self.assertEqual([s["title"] for s in saved], ["Budget passed in the house", "Rain floods the old city"])
+            self.assertEqual(saved[0]["n"], 2)  # the story two outlets carried leads the edition
+            # a later run the same day changes nothing, even with different articles in hand
+            self.assertEqual(static.archive({}, now + dt.timedelta(hours=3), root), index)
+            self.assertEqual(json.loads((root / "index.json").read_text()), index)
 
 
 class LoadState(unittest.TestCase):
