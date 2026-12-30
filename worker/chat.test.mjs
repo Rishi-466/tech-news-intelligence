@@ -10,7 +10,8 @@ const ai = (run) => ({ AI: { run } });
 test("the prompt carries every report and rejects a body with no question", () => {
   const messages = prompt({ story, related: [{ title: "Old bridge closes", outlets: "C" }], messages: [{ role: "user", content: "Is it open?" }] });
   assert.equal(messages.length, 2);
-  assert.match(messages[0].content, /- A \(2026-12-30T05:00:00\+00:00\): Bridge opens\n- B .*New bridge opens early/);
+  assert.match(messages[0].content, /- A \(30 Dec, 10:30 am India time\): Bridge opens\n- B \(30 Dec, 11:30 am India time\): New bridge opens early/);
+  assert.match(prompt({ story: { title: "x", sources: [{ o: "A", ts: "nonsense" }] }, messages: [{ role: "user", content: "?" }] })[0].content, /- A \(time unknown\): x/);
   assert.match(messages[0].content, /Old bridge closes \[C\]/);
   assert.match(messages[0].content, /Reply in English,/);
   assert.match(prompt({ story, lang: "te", messages: [{ role: "user", content: "?" }] })[0].content, /Reply in Telugu,/);

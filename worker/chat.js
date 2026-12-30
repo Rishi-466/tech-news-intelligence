@@ -6,6 +6,11 @@ const SITES = /^https:\/\/(news\.rishikas\.cv|news\.nikshith\.cv|rishi-466\.gith
 const MAX_BODY = 16_000;
 
 const clip = (v, n) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+// The page shows India time, so the model must quote the same clock.
+const when = (ts) => {
+  const d = new Date(ts);
+  return isNaN(d) ? "time unknown" : d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) + " India time";
+};
 
 const RULES = `You help a reader understand one news story on a headline aggregator.
 You have ONLY the headlines listed below. You have no article text, no web access, and no knowledge of what happened after your training.
@@ -29,7 +34,7 @@ export function prompt(body) {
   if (!turns.length || turns.at(-1).role !== "user") return "the last message must be the reader's question";
   const title = clip(story.title, 300);
   const reports = (Array.isArray(story.sources) ? story.sources : []).slice(0, 8)
-    .map((r) => `- ${clip(r?.o, 60)} (${clip(r?.ts, 25)}): ${clip(r?.t, 300) || title}`);
+    .map((r) => `- ${clip(r?.o, 60)} (${when(r?.ts)}): ${clip(r?.t, 300) || title}`);
   const related = (Array.isArray(body.related) ? body.related : []).slice(0, 6)
     .map((r) => `- ${clip(r?.title, 300)} [${clip(r?.outlets, 120)}]`);
   const system = [
