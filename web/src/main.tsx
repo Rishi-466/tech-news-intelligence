@@ -15,6 +15,7 @@ import "./style.css";
 // The files tni/static.py writes.
 type Source = { o: string; t?: string; u: string; ts: string }; // t is absent when it equals the story title
 type Story = { id: string; title: string; time: string; n: number; topics: string[]; regions: string[]; sources: Source[] };
+type Days = Record<string, Record<string, number>>; // data/archive/index.json: day -> language -> stories saved
 type Meta = { generated: string; india: string[]; langs: Record<string, number>; feeds: { total: number; ok: number }; outlets: number };
 
 const LANG_NAMES: Record<string, string> = {
@@ -34,6 +35,8 @@ const STRINGS: Record<string, Record<string, string>> = {
     everywhere: "Everywhere", india: "India", world: "World", search: "Search headlines, outlets and topics", results: "{n} stories for “{q}”", outlets: "{n} outlets",
     more: "Show more", moreTopics: "More topics", fewerTopics: "Fewer topics", updated: "Updated {t}", stale: "Updates have stopped. This is the last copy.",
     empty: "No headlines match these filters.", clear: "Clear filters", region: "Region", topic: "Topic", language: "Language", dark: "Dark theme",
+    editions: "Editions", today: "Today", liveNow: "live", edition: "Saved edition", dayTop: "Most covered that day", dayList: "That day's stories",
+    noEdition: "No edition was saved in this language for that day.", firstEdition: "No earlier editions yet. One is saved each night.",
     counts: "{f} feeds from {o} outlets, checked every 20 minutes.",
     footer: "Every headline belongs to its publisher and links to the original report. Reports are grouped into one story by matching headline words, so a group can be wrong.",
   },
@@ -41,7 +44,7 @@ const STRINGS: Record<string, Record<string, string>> = {
     title: "न्यूज़ इंटेलिजेंस", popular: "अभी सबसे ज़्यादा कवर", latest: "ताज़ा", allTopics: "सभी विषय",
     everywhere: "हर जगह", india: "भारत", world: "दुनिया", search: "सुर्खियाँ, स्रोत और विषय खोजें", results: "“{q}” के लिए {n} ख़बरें", outlets: "{n} स्रोत",
     more: "और दिखाएँ", moreTopics: "और विषय", fewerTopics: "कम विषय", updated: "अपडेट {t}", stale: "अपडेट रुक गए हैं। यह आख़िरी प्रति है।",
-    empty: "इन फ़िल्टर से कोई सुर्खी नहीं मिली।", clear: "फ़िल्टर हटाएँ", region: "क्षेत्र", topic: "विषय", language: "भाषा", dark: "डार्क थीम",
+    empty: "इन फ़िल्टर से कोई सुर्खी नहीं मिली।", clear: "फ़िल्टर हटाएँ", region: "क्षेत्र", topic: "विषय", language: "भाषा", dark: "डार्क थीम", today: "आज",
     counts: "{o} स्रोतों के {f} फ़ीड, हर 20 मिनट में जाँचे जाते हैं।",
     footer: "हर सुर्खी उसके प्रकाशक की है और मूल ख़बर से जुड़ी है। ख़बरें सुर्खियों के मिलते शब्दों से एक कहानी में जोड़ी जाती हैं, इसलिए समूह ग़लत हो सकता है।",
   },
@@ -49,7 +52,7 @@ const STRINGS: Record<string, Record<string, string>> = {
     title: "న్యూస్ ఇంటెలిజెన్స్", popular: "ఇప్పుడు ఎక్కువగా కవర్ అవుతున్నవి", latest: "తాజా", allTopics: "అన్ని అంశాలు",
     everywhere: "అన్ని ప్రాంతాలు", india: "భారత్", world: "ప్రపంచం", search: "శీర్షికలు, సంస్థలు, అంశాల్లో వెతకండి", results: "“{q}” కోసం {n} వార్తలు", outlets: "{n} సంస్థలు",
     more: "మరిన్ని చూపించు", moreTopics: "మరిన్ని అంశాలు", fewerTopics: "తక్కువ అంశాలు", updated: "అప్‌డేట్ {t}", stale: "అప్‌డేట్లు ఆగిపోయాయి. ఇది చివరి ప్రతి.",
-    empty: "ఈ ఫిల్టర్లకు సరిపోయే శీర్షికలు లేవు.", clear: "ఫిల్టర్లు తీసేయి", region: "ప్రాంతం", topic: "అంశం", language: "భాష", dark: "డార్క్ థీమ్",
+    empty: "ఈ ఫిల్టర్లకు సరిపోయే శీర్షికలు లేవు.", clear: "ఫిల్టర్లు తీసేయి", region: "ప్రాంతం", topic: "అంశం", language: "భాష", dark: "డార్క్ థీమ్", today: "ఈరోజు",
     counts: "{o} సంస్థల {f} ఫీడ్‌లు, ప్రతి 20 నిమిషాలకు తనిఖీ.",
     footer: "ప్రతి శీర్షిక దాని ప్రచురణకర్తదే, అసలు వార్తకు లింక్ అవుతుంది. శీర్షికల్లోని పదాల పోలికతో వార్తలను ఒకే కథగా కలుపుతాం, కాబట్టి ఆ కలయిక తప్పు కావచ్చు.",
   },
@@ -59,6 +62,8 @@ const STRINGS: Record<string, Record<string, string>> = {
 const label = (slug: string) =>
   ["uk", "usa", "uae", "ai", "tv"].includes(slug) ? slug.toUpperCase()
   : slug === "top" ? "Top stories" : slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+// "#2026-12-29" in the address is that day's saved edition; anything else is the live page
+const dayInAddress = () => (/^#\d{4}-\d\d-\d\d$/.test(location.hash) ? location.hash.slice(1) : "");
 const getJson = (path: string) =>
   fetch(path, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))));
 
@@ -122,7 +127,9 @@ function Tile({ story, s, clock, lead, onTopic, onRegion }: TileProps) {
 
 function App() {
   const [lang, setLang] = useState(() => localStorage.getItem("lang") ?? "en");
-  const [data, setData] = useState<{ lang: string; meta: Meta; stories: Story[] } | null>(null);
+  const [day, setDay] = useState(dayInAddress);
+  const [days, setDays] = useState<Days>({});
+  const [data, setData] = useState<{ lang: string; day: string; meta: Meta; stories: Story[] } | null>(null);
   const [error, setError] = useState("");
   const [topic, setTopic] = useState("");
   const [region, setRegion] = useState("");
@@ -144,14 +151,22 @@ function App() {
     document.documentElement.lang = lang;
     let stale = false;
     const load = () =>
-      Promise.all([getJson("data/meta.json"), getJson(`data/${lang}.json`)])
-        .then(([meta, file]) => { if (!stale) { setData({ lang, meta, stories: file.stories }); setError(""); } })
+      // a day with no edition in this language is an empty page, not an error
+      Promise.all([getJson("data/meta.json"), day ? getJson(`data/archive/${day}/${lang}.json`).catch(() => ({ stories: [] })) : getJson(`data/${lang}.json`)])
+        .then(([meta, file]) => { if (!stale) { setData({ lang, day, meta, stories: file.stories }); setError(""); } })
         // a failed refresh keeps the stories already on screen
         .catch((e: Error) => { if (!stale) setError(e.message); });
     load();
     const timer = setInterval(load, REFRESH_MS);
     return () => { stale = true; clearInterval(timer); };
-  }, [lang]);
+  }, [lang, day]);
+
+  useEffect(() => {
+    getJson("data/archive/index.json").then((index: { days: Days }) => setDays(index.days)).catch(() => {}); // none saved yet
+    const onHash = () => { setDay(dayInAddress()); setTopic(""); setRegion(""); setQuery(""); setShown(PAGE); scrollTo(0, 0); };
+    addEventListener("hashchange", onHash);
+    return () => removeEventListener("hashchange", onHash);
+  }, []);
 
   // "/" jumps to the search box, as on most news and code sites
   useEffect(() => {
@@ -170,8 +185,9 @@ function App() {
     return () => clearInterval(timer);
   }, []);
 
-  const s = STRINGS[lang] ?? STRINGS.en;
-  const ready = data?.lang === lang ? data : null;
+  const s = { ...STRINGS.en, ...STRINGS[lang] };
+  const ready = data?.lang === lang && data.day === day ? data : null;
+  const noon = (d: string) => new Date(`${d}T12:00:00`); // midday, so no timezone can move the date
   const now = Date.now();
   // today: the time; an earlier day: the weekday too
   const clock = (iso: string) => {
@@ -206,7 +222,7 @@ function App() {
     : inTopic;
   // Most covered: stories from the last day that the most outlets carry.
   const popular = (words.length ? [] : found)
-    .filter((x) => x.n > 1 && now - new Date(x.time).getTime() < DAY_MS)
+    .filter((x) => x.n > 1 && (day || now - new Date(x.time).getTime() < DAY_MS))
     .sort((a, b) => b.n - a.n || b.time.localeCompare(a.time))
     .slice(0, 7);
   const lead = words.length ? undefined : popular[0] ?? found[0];  // a search shows its matches as one ranked list
@@ -232,8 +248,9 @@ function App() {
           <div>
             <h1>{s.title}</h1>
             <p className="dateline">
-              {new Date().toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "long" })}
-              {ready && (
+              {(day ? noon(day) : new Date()).toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "long" })}
+              {day && <span className="live stopped">{s.edition}</span>}
+              {ready && !day && (
                 <span className={`live${stopped ? " stopped" : ""}`}>
                   <i aria-hidden="true" />
                   {s.updated.replace("{t}", ago)}
@@ -257,8 +274,21 @@ function App() {
           </nav>
         </header>
 
-        {error && <p role="alert" className="note">Could not refresh the headlines: {error}</p>}
-        {ready && stopped && <p role="status" className="note">{s.stale}</p>}
+        {/* one sticker per saved day: the live page first, then yesterday and back */}
+        <div className="days" role="group" aria-label={s.editions}>
+          <a href="#" className="now" aria-current={day ? undefined : "page"}><small>{s.liveNow}</small><b>{s.today}</b></a>
+          {Object.keys(days).sort().reverse().map((d) => (
+            <a key={d} href={`#${d}`} aria-current={d === day ? "page" : undefined}>
+              <small>{noon(d).toLocaleDateString(lang, { weekday: "short" })}</small>
+              <b>{noon(d).getDate()}</b>
+              <small>{noon(d).toLocaleDateString(lang, { month: "short" })}</small>
+            </a>
+          ))}
+          {Object.keys(days).length === 0 && <p>{s.firstEdition}</p>}
+        </div>
+
+        {error && !day && <p role="alert" className="note">Could not refresh the headlines: {error}</p>}
+        {ready && stopped && !day && <p role="status" className="note">{s.stale}</p>}
 
         {ready && (
           <div className="filters">
@@ -291,14 +321,14 @@ function App() {
             )}
           </div>
         )}
-        {ready && found.length === 0 && <p className="empty">{s.empty}</p>}
+        {ready && found.length === 0 && <p className="empty">{day && all.length === 0 ? s.noEdition : s.empty}</p>}
 
         {lead && (
           <section className={`front${rail.length ? "" : " solo"}`}>
             <Tile story={lead} lead {...tile} />
             {rail.length > 0 && (
-              <aside aria-label={s.popular}>
-                <h2>{s.popular}</h2>
+              <aside aria-label={day ? s.dayTop : s.popular}>
+                <h2>{day ? s.dayTop : s.popular}</h2>
                 <ol>
                   {rail.map((x) => (
                     <li key={x.id}>
@@ -314,7 +344,7 @@ function App() {
 
         {river.length > 0 && (
           <section className="river" aria-label={s.latest}>
-            <h2>{words.length ? s.results.replace("{n}", String(found.length)).replace("{q}", query.trim()) : s.latest}</h2>
+            <h2>{words.length ? s.results.replace("{n}", String(found.length)).replace("{q}", query.trim()) : day ? s.dayList : s.latest}</h2>
             <div className="list">
               {river.slice(0, shown).map((x) => <Tile key={x.id} story={x} {...tile} />)}
             </div>

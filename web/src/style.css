@@ -79,6 +79,19 @@ nav button[aria-pressed="true"] { background: var(--ink); color: var(--cream); }
 .chips .fold { background: var(--mint); color: var(--ink); }
 .chips b, .more b { margin-left: 0.3rem; padding: 0 0.45rem; background: var(--text); color: var(--paper); border-radius: 999px; font-variant-numeric: tabular-nums; }
 
+/* editions: the live page and one tear-off calendar leaf per saved day */
+.days { display: flex; align-items: stretch; gap: 0.7rem; margin-top: 1.4rem; padding: 4px 8px 8px 2px; overflow-x: auto; scrollbar-width: none; }
+.days a { flex: none; display: grid; justify-items: center; align-content: center; min-width: 4.3rem; padding: 0.45rem 0.7rem 0.5rem; text-decoration: none;
+  background: var(--card); border: var(--line); border-radius: 14px; box-shadow: 3px 3px 0 var(--edge); transition: translate 0.1s, box-shadow 0.1s, rotate 0.1s; }
+.days a:nth-child(even) { rotate: 1.5deg; } .days a:nth-child(odd) { rotate: -1.5deg; }
+.days a:hover { translate: -1px -2px; rotate: 0deg; box-shadow: 5px 5px 0 var(--edge); }
+.days small { font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
+.days b { font-size: 1.7rem; font-weight: 800; font-stretch: 80%; line-height: 1; font-variant-numeric: tabular-nums; }
+.days .now { min-width: 5.6rem; background: var(--mint); color: var(--ink); }
+.days .now b { font-size: 1.25rem; line-height: 1.36; }
+.days a[aria-current] { background: var(--tomato); color: var(--ink); translate: 3px 3px; rotate: 0deg; box-shadow: none; }
+.days p { align-self: center; max-width: 22rem; font-size: 0.88rem; font-weight: 600; }
+
 .filters { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-top: 1.3rem; }
 /* the search box: a wide pill with a magnifier, first in the row */
 .find { flex: 3 1 16rem; display: flex; align-items: center; gap: 0.6rem; min-width: 0; cursor: text; }
