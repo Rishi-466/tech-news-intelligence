@@ -2,12 +2,12 @@
 
 Two things live in this repository:
 
-1. **A live news site that costs nothing to run**: <https://rishi-466.github.io/tech-news-intelligence/>. Headlines from publisher feeds in 14 languages, grouped into stories, with topic, region and search filters. The same site answers at <https://news.rishikas.cv> through the Worker in `worker/`, which also asks GitHub for a rebuild every 20 minutes (GitHub's own schedule did not fire for hours on this repository). It is described under [The live site](#the-live-site).
+1. **A live news site that costs nothing to run**: <https://rishi-466.github.io/tech-news-intelligence/>. Headlines from publisher feeds in 14 languages, grouped into stories, with topic, region and search filters, saved earlier days, light and dark themes, and a panel for asking about a story. The same site answers at <https://news.rishikas.cv> through the Worker in `worker/`, which also asks GitHub for a rebuild every 20 minutes (GitHub's own schedule did not fire for hours on this repository). It is described under [The live site](#the-live-site).
 2. **The week-1 experiment it grew from**: a pipeline that writes its own summaries and translations with small models on one laptop. It is not deployed. It is described under [What works today](#what-works-today), and everything after that section is the plan for it: targets and estimates, not results. The full plan is in [docs/PLAN.md](docs/PLAN.md).
 
 ## The live site
 
-A GitHub Actions workflow runs about every 20 minutes. It reads the feeds, writes one JSON file per language and republishes the page on GitHub Pages. There is no server, no database, no model and no API key, and both services are free for a public repository.
+A GitHub Actions workflow runs about every 20 minutes. It reads the feeds, writes one JSON file per language and republishes the page on GitHub Pages. There is no server, no database and no API key, and both services are free for a public repository. The one model is the free one behind the Ask panel, described below.
 
 ### How it works
 
@@ -16,6 +16,14 @@ A GitHub Actions workflow runs about every 20 minutes. It reads the feeds, write
 3. It reads the previous run's articles back from the live site, adds the new ones and drops anything older than 48 hours. This is the only state, so nothing is stored anywhere else.
 4. Within each language, a report joins the story of the most similar earlier headline from the last 36 hours (TF-IDF cosine of 0.5 or more), or starts a new story. A story shows how many distinct outlets carry it.
 5. The page shows the stories the most outlets carried in the last day first, then the latest. A reader can pick a language, a topic, a region, or search the headlines. Every headline links to the publisher.
+
+### What a reader can do
+
+- **Light and dark.** The page follows the device until the reader picks one; the choice is remembered.
+- **Search.** Several words are matched against headlines, outlets, topics and regions, and the closest matches come first. `/` jumps to the search box.
+- **Earlier days.** Just after midnight in India the workflow saves the day that ended: up to 150 stories per language, the most widely carried first. A strip of dates under the masthead opens any saved day, and its address can be shared (`#2026-12-29`). The files live on the `archive` branch, so they survive a rebuild. 60 days are kept. The first saved day is 29 December 2026.
+- **Ask about a story.** Every story has an Ask button. It lists each outlet's own headline and time, shows what can be counted without a model (how many outlets, who was first, the gap between first and latest), and lets the reader ask questions. The answers come from a free model on the Worker (`worker/chat.js`, Cloudflare Workers AI) that is given only those headlines and a few related ones.
+- **A phone app** in [`mobile/`](mobile/) (Expo) with the same features, reading the same files.
 
 A feed that fails is skipped for that run and listed in `data/meta.json`. A publisher that answers 403 is left alone for a day, not worked around.
 
@@ -45,6 +53,10 @@ Each language file holds the newest 2,500 stories plus the newest 40 of every to
 - **Coverage is uneven.** 640 of the 961 feeds are English, and Assamese has 3 feeds. Sports has at least one feed in every language, but only one in Assamese. Most topics exist only in English, Hindi and Telugu. Topic and region names are shown in English in every language.
 - **The Hindi and Telugu page wording is a draft** that no fluent reader has checked. The other languages use English wording around native headlines.
 - **No summaries and no translation.** The models from the experiment need about 8 GB of memory, which no free host offers. Each language shows what its own publishers wrote.
+- **The Ask panel checks headlines against each other, not against the world.** It can say that five outlets agree and one adds a detail. It cannot say which of them is right, it never reads the articles, and it can be wrong. The panel says this under every answer.
+- **The Ask panel can run out for the day.** Cloudflare's free plan gives 10,000 "neurons" of model use a day per account and then refuses until midnight UTC (5:30 am in India). How many answers that buys was not measured. When it is spent the panel says so and the rest of the site carries on. It only works on the Worker's addresses, not on the github.io address by itself.
+- **Earlier days start on 29 December 2026.** Nothing before that was saved, and a day is cut to 150 stories per language.
+- **The phone app has not been run on a phone.** It was checked as a web build and its Android bundle compiles; see [`mobile/README.md`](mobile/README.md). Its wording is English only.
 - The reader's User-Agent is generic, with no contact address.
 
 ### Run it locally
@@ -53,6 +65,9 @@ Each language file holds the newest 2,500 stories plus the newest 40 of every to
 make setup     # once: Python 3.11 virtualenv, dependencies, page build
 make static    # build the page and fetch the feeds into web/dist
 cd web && npx vite preview
+
+make test                  # Python unit tests (29)
+cd worker && node --test   # the chat endpoint (2)
 ```
 
 ## What works today
@@ -319,7 +334,10 @@ tni/api.py           Read path: JSON feed per language and the built page
 tni/catalogue.py     Live site: the 961 feeds with language, topic and region
 tni/static.py        Live site: fetch, group, write the JSON files
 .github/workflows/publish.yml   Live site: build and publish every 20 minutes
-worker/              Serves the live site at news.rishikas.cv and triggers the 20-minute rebuild
+worker/              Serves the live site at news.rishikas.cv, triggers the 20-minute rebuild and
+                     answers the Ask panel (chat.js). wrangler.nikshith.jsonc serves the same
+                     site at news.nikshith.cv
+mobile/              Phone app (Expo), reads the live site's JSON files
 web/                 React and TypeScript page (reads the live site's JSON files)
 tests/               Unit tests for tni/core.py and tni/static.py
 docker-compose.yml   Local Postgres with pgvector
