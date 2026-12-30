@@ -1,4 +1,5 @@
 # Rebuilds the headlines and republishes the site. Needs no secrets: only the token GitHub gives every run.
+# That token also pushes one small commit a day to the archive branch, where finished days are kept.
 name: publish
 on:
   schedule:
@@ -8,7 +9,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write # to push each day's edition to the archive branch
   pages: write
   id-token: write
 
@@ -41,10 +42,31 @@ jobs:
         working-directory: web
       - id: pages
         uses: actions/configure-pages@v5
+      # Earlier days live on the "archive" branch: the site itself only carries the last 48 hours forward.
+      - name: Bring back the earlier editions
+        run: |
+          git clone --quiet --depth 1 --branch archive "$REPO" archive-repo || git init --quiet --initial-branch archive archive-repo
+          mkdir -p web/dist/data
+          if [ -d archive-repo/days ]; then cp -R archive-repo/days web/dist/data/archive; fi
+        env:
+          REPO: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
       # Reads the last run's articles back from the live site, adds what the feeds carry now.
       - run: python -m tni.static
         env:
           TNI_SITE: ${{ steps.pages.outputs.base_url }}
+      # A push that fails costs nothing: yesterday is still in hand on the next run, which saves it again.
+      - name: Save yesterday's edition
+        continue-on-error: true
+        run: |
+          [ -d web/dist/data/archive ] || exit 0
+          rm -rf archive-repo/days && cp -R web/dist/data/archive archive-repo/days
+          cd archive-repo
+          git add -A
+          git diff --cached --quiet && exit 0
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit --quiet -m "Editions up to $(date -u +%F)"
+          git push --quiet "$REPO" archive
+        env:
+          REPO: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/dist
