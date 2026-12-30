@@ -33,7 +33,7 @@ const STRINGS: Record<string, Record<string, string>> = {
     title: "News Intelligence", popular: "Most covered now", latest: "Latest", allTopics: "All topics",
     everywhere: "Everywhere", india: "India", world: "World", search: "Search headlines", outlets: "{n} outlets",
     more: "Show more", moreTopics: "More topics", fewerTopics: "Fewer topics", updated: "Updated {t}", stale: "Updates have stopped. This is the last copy.",
-    empty: "No headlines match these filters.", clear: "Clear filters", region: "Region", topic: "Topic", language: "Language",
+    empty: "No headlines match these filters.", clear: "Clear filters", region: "Region", topic: "Topic", language: "Language", dark: "Dark theme",
     counts: "{f} feeds from {o} outlets, checked every 20 minutes.",
     footer: "Every headline belongs to its publisher and links to the original report. Reports are grouped into one story by matching headline words, so a group can be wrong.",
   },
@@ -41,7 +41,7 @@ const STRINGS: Record<string, Record<string, string>> = {
     title: "न्यूज़ इंटेलिजेंस", popular: "अभी सबसे ज़्यादा कवर", latest: "ताज़ा", allTopics: "सभी विषय",
     everywhere: "हर जगह", india: "भारत", world: "दुनिया", search: "सुर्खियाँ खोजें", outlets: "{n} स्रोत",
     more: "और दिखाएँ", moreTopics: "और विषय", fewerTopics: "कम विषय", updated: "अपडेट {t}", stale: "अपडेट रुक गए हैं। यह आख़िरी प्रति है।",
-    empty: "इन फ़िल्टर से कोई सुर्खी नहीं मिली।", clear: "फ़िल्टर हटाएँ", region: "क्षेत्र", topic: "विषय", language: "भाषा",
+    empty: "इन फ़िल्टर से कोई सुर्खी नहीं मिली।", clear: "फ़िल्टर हटाएँ", region: "क्षेत्र", topic: "विषय", language: "भाषा", dark: "डार्क थीम",
     counts: "{o} स्रोतों के {f} फ़ीड, हर 20 मिनट में जाँचे जाते हैं।",
     footer: "हर सुर्खी उसके प्रकाशक की है और मूल ख़बर से जुड़ी है। ख़बरें सुर्खियों के मिलते शब्दों से एक कहानी में जोड़ी जाती हैं, इसलिए समूह ग़लत हो सकता है।",
   },
@@ -49,7 +49,7 @@ const STRINGS: Record<string, Record<string, string>> = {
     title: "న్యూస్ ఇంటెలిజెన్స్", popular: "ఇప్పుడు ఎక్కువగా కవర్ అవుతున్నవి", latest: "తాజా", allTopics: "అన్ని అంశాలు",
     everywhere: "అన్ని ప్రాంతాలు", india: "భారత్", world: "ప్రపంచం", search: "శీర్షికల్లో వెతకండి", outlets: "{n} సంస్థలు",
     more: "మరిన్ని చూపించు", moreTopics: "మరిన్ని అంశాలు", fewerTopics: "తక్కువ అంశాలు", updated: "అప్‌డేట్ {t}", stale: "అప్‌డేట్లు ఆగిపోయాయి. ఇది చివరి ప్రతి.",
-    empty: "ఈ ఫిల్టర్లకు సరిపోయే శీర్షికలు లేవు.", clear: "ఫిల్టర్లు తీసేయి", region: "ప్రాంతం", topic: "అంశం", language: "భాష",
+    empty: "ఈ ఫిల్టర్లకు సరిపోయే శీర్షికలు లేవు.", clear: "ఫిల్టర్లు తీసేయి", region: "ప్రాంతం", topic: "అంశం", language: "భాష", dark: "డార్క్ థీమ్",
     counts: "{o} సంస్థల {f} ఫీడ్‌లు, ప్రతి 20 నిమిషాలకు తనిఖీ.",
     footer: "ప్రతి శీర్షిక దాని ప్రచురణకర్తదే, అసలు వార్తకు లింక్ అవుతుంది. శీర్షికల్లోని పదాల పోలికతో వార్తలను ఒకే కథగా కలుపుతాం, కాబట్టి ఆ కలయిక తప్పు కావచ్చు.",
   },
@@ -115,6 +115,14 @@ function App() {
   const [shown, setShown] = useState(PAGE);
   const [allTopics, setAllTopics] = useState(false);
   const [, tick] = useState(0);
+  // index.html picks the theme before the first paint: the saved choice, else the system setting
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === "dark");
+  const flip = () => {
+    const next = !dark;
+    document.documentElement.dataset.theme = next ? "dark" : "light";
+    localStorage.setItem("theme", next ? "dark" : "light");
+    setDark(next);
+  };
 
   useEffect(() => {
     localStorage.setItem("lang", lang);
@@ -203,6 +211,13 @@ function App() {
                   {s.updated.replace("{t}", ago)}
                 </span>
               )}
+              <button className="theme" role="switch" aria-checked={dark} aria-label={s.dark} title={s.dark} onClick={flip}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  {dark
+                    ? <path d="M20 14.2A8.2 8.2 0 0 1 9.8 4 8.2 8.2 0 1 0 20 14.2z" />
+                    : <><circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7 7 17M17 7l1.7-1.7" /></>}
+                </svg>
+              </button>
             </p>
           </div>
           <nav aria-label={s.language}>
