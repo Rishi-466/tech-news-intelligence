@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "News Intelligence",
+    "slug": "news-intelligence",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "cv.rishikas.news"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#ffc531",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "cv.rishikas.news"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}
