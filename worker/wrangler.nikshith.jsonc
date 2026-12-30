@@ -6,5 +6,9 @@
   "main": "index.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
-  "routes": [{ "pattern": "news.nikshith.cv", "custom_domain": true }]
+  // The zone sends *.nikshith.cv/* to the portfolio; the second, more specific route is what beats it.
+  "routes": [
+    { "pattern": "news.nikshith.cv", "custom_domain": true },
+    { "pattern": "news.nikshith.cv/*", "zone_name": "nikshith.cv" }
+  ]
 }
