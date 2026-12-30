@@ -2,6 +2,7 @@
   // Cloudflare Worker on the free plan. Deploy: npx wrangler deploy (logged in to the account that owns rishikas.cv)
   "name": "news-rishikas-cv",
   "main": "index.js",
+  "ai": { "binding": "AI" }, // Workers AI, free daily allowance only: see chat.js
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "routes": [{ "pattern": "news.rishikas.cv", "custom_domain": true }],

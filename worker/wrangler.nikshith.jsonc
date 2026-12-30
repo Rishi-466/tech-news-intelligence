@@ -4,6 +4,7 @@
   // No cron and no secret here: the rebuild is triggered once, by the news.rishikas.cv Worker.
   "name": "news-nikshith-cv",
   "main": "index.js",
+  "ai": { "binding": "AI" }, // Workers AI, free daily allowance only: see chat.js
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   // The zone sends *.nikshith.cv/* to the portfolio; the second, more specific route is what beats it.
