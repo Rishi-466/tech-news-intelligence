@@ -168,3 +168,49 @@ html:not(:lang(en)) .story h3 { font-size: 1.25rem; }
 
 footer { margin-top: 2.5rem; max-width: 75ch; font-size: 0.85rem; font-weight: 600; }
 footer p + p { margin-top: 0.4rem; }
+
+/* Ask about a story: a button on every tile, and a panel with the reports, a cross-check and a chat */
+.tags .asks { display: inline-flex; align-items: center; gap: 0.35rem; margin: 0.35rem 0 0.35rem auto; padding: 0.2rem 0.75rem; text-decoration: none;
+  background: var(--paper); color: var(--text); border: 2px solid var(--edge); border-radius: 999px; box-shadow: 2px 2px 0 var(--edge); }
+.story:not(.plain) .asks { background: var(--cream); color: var(--ink); border-color: var(--ink); box-shadow: 2px 2px 0 var(--ink); }
+.tags .asks:hover { translate: -1px -1px; }
+.asks svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linejoin: round; }
+
+.ask { width: min(46rem, calc(100vw - 24px)); height: min(52rem, calc(100dvh - 24px)); max-width: none; max-height: none; padding: 0; overflow: hidden;
+  background: var(--card); color: var(--text); border: var(--line); border-radius: 24px; box-shadow: 8px 8px 0 var(--edge); }
+.ask[open] { display: flex; flex-direction: column; }
+.ask::backdrop { background: rgb(23 20 26 / 0.62); }
+@media (prefers-reduced-motion: no-preference) {
+  .ask[open] { animation: rise 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+  @keyframes rise { from { opacity: 0; translate: 0 18px; rotate: -1deg; } }
+}
+.ask > header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.7rem 0.8rem 0.7rem 1.2rem; background: var(--lilac); color: var(--ink); border-bottom: var(--line); }
+.ask > header p { font-weight: 800; font-stretch: 85%; font-size: 1.1rem; }
+.shut { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; padding: 0; background: var(--ink); color: var(--cream); border: 0; border-radius: 50%; }
+.shut svg { width: 1.2rem; height: 1.2rem; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; }
+.ask .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 1.1rem 1.2rem 0.6rem; overscroll-behavior: contain; }
+.ask h2 { font-size: clamp(1.4rem, 3.4vw, 1.9rem); font-weight: 800; font-stretch: 80%; line-height: 1.12; text-wrap: balance; overflow-wrap: anywhere; }
+.ask h3 { display: inline-block; margin: 1.2rem 0 0.5rem; padding: 0.05rem 0.8rem; background: var(--text); color: var(--card); border-radius: 999px; font-size: 0.9rem; font-weight: 800; rotate: -1deg; }
+.ask .sources { margin-top: 0; padding-top: 0; border-top: 0; }
+.check ul { display: grid; gap: 0.4rem; padding: 0.8rem 1rem; background: var(--mint); color: var(--ink); border: 2.5px solid var(--edge); border-radius: 16px; font-weight: 650; font-size: 0.95rem; }
+.check li::before { content: ""; display: inline-block; width: 0.55rem; height: 0.55rem; margin-right: 0.55rem; border-radius: 50%; background: var(--ink); }
+.check .warn { padding: 0.3rem 0.6rem; margin: -0.3rem -0.6rem 0; background: var(--sun); border-radius: 10px; }
+
+.log { display: grid; gap: 0.7rem; margin-top: 1.3rem; }
+.log p { max-width: 88%; padding: 0.65rem 0.9rem; border: 2.5px solid var(--edge); border-radius: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.log .user { justify-self: end; background: var(--sun); color: var(--ink); border-bottom-right-radius: 4px; font-weight: 650; }
+.log .assistant { justify-self: start; background: var(--paper); border-bottom-left-radius: 4px; }
+.log .problem { justify-self: start; background: var(--coral); color: var(--ink); font-weight: 650; }
+@media (prefers-reduced-motion: no-preference) { .log .wait { animation: pulse 1.1s ease-in-out infinite; } @keyframes pulse { 50% { opacity: 0.45; } } }
+
+.ask > footer { margin: 0; max-width: none; padding: 0.8rem 1.2rem 1rem; border-top: var(--line); background: var(--paper); font-size: inherit; font-weight: inherit; }
+.quick { display: flex; gap: 0.5rem; overflow-x: auto; scrollbar-width: none; padding: 0 4px 6px 0; }
+.quick button { flex: none; min-height: 2.3rem; padding: 0 0.9rem; background: var(--card); border: 2px solid var(--edge); border-radius: 999px; box-shadow: 2px 2px 0 var(--edge); font-weight: 700; font-size: 0.9rem; white-space: nowrap; }
+.ask form { display: flex; gap: 0.6rem; margin-top: 0.5rem; }
+.ask form input { flex: 1; min-width: 0; min-height: 2.9rem; padding: 0 1.1rem; background: var(--card); border: var(--line); border-radius: 999px; font-weight: 600; }
+.ask form button { min-height: 2.9rem; padding: 0 1.3rem; background: var(--tomato); color: var(--ink); border: 2.5px solid var(--edge); border-radius: 999px; box-shadow: 3px 3px 0 var(--edge); font-weight: 800; }
+.ask :is(form, .quick) button:disabled { opacity: 0.5; cursor: default; }
+.ask .fine { margin-top: 0.6rem; font-size: 0.78rem; font-weight: 600; opacity: 0.8; }
+@media (max-width: 40rem) {
+  .ask { width: 100vw; height: 100dvh; border-radius: 0; border: 0; box-shadow: none; }
+}

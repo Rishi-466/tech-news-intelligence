@@ -11,10 +11,11 @@ import "@fontsource-variable/anek-gujarati";
 import "@fontsource-variable/anek-gurmukhi";
 import "@fontsource-variable/anek-odia";
 import "./style.css";
+import { Ask } from "./ask";
 
 // The files tni/static.py writes.
 type Source = { o: string; t?: string; u: string; ts: string }; // t is absent when it equals the story title
-type Story = { id: string; title: string; time: string; n: number; topics: string[]; regions: string[]; sources: Source[] };
+export type Story = { id: string; title: string; time: string; n: number; topics: string[]; regions: string[]; sources: Source[] };
 type Days = Record<string, Record<string, number>>; // data/archive/index.json: day -> language -> stories saved
 type Meta = { generated: string; india: string[]; langs: Record<string, number>; feeds: { total: number; ok: number }; outlets: number };
 
@@ -36,6 +37,13 @@ const STRINGS: Record<string, Record<string, string>> = {
     more: "Show more", moreTopics: "More topics", fewerTopics: "Fewer topics", updated: "Updated {t}", stale: "Updates have stopped. This is the last copy.",
     empty: "No headlines match these filters.", clear: "Clear filters", region: "Region", topic: "Topic", language: "Language", dark: "Dark theme",
     editions: "Editions", today: "Today", liveNow: "live", edition: "Saved edition", dayTop: "Most covered that day", dayList: "That day's stories",
+    ask: "Ask", askTitle: "Ask about this story", check: "Cross-check", who: "Who reported it", close: "Close", send: "Send",
+    cOutlets: "{n} outlets carry this story.", cOne: "Only one outlet has reported this so far. Treat it as unconfirmed.",
+    cFirst: "First report: {o}, {t}.", cWord: "{k} different headlines among the {m} reports shown.",
+    q1: "What happened?", q2: "Cross-check the reports", q3: "What is still unclear?",
+    askPlaceholder: "Ask a question about this story", thinking: "Reading the headlines…",
+    askFine: "Answers come from a free AI model that reads only the headlines above. It can be wrong, and it cannot verify anything beyond what the outlets wrote.",
+    askQuota: "Today's free answers are used up. They come back at 5:30 am India time.", askFailed: "No answer came back. Try again.",
     noEdition: "No edition was saved in this language for that day.", firstEdition: "No earlier editions yet. One is saved each night.",
     counts: "{f} feeds from {o} outlets, checked every 20 minutes.",
     footer: "Every headline belongs to its publisher and links to the original report. Reports are grouped into one story by matching headline words, so a group can be wrong.",
@@ -82,9 +90,9 @@ function relevance(x: Story, words: string[]) {
   return total + Math.min(x.n, 10) / 10;
 }
 
-type TileProps = { story: Story; s: Record<string, string>; clock: (iso: string) => string; lead?: boolean; onTopic: (t: string) => void; onRegion: (r: string) => void };
+type TileProps = { story: Story; s: Record<string, string>; clock: (iso: string) => string; lead?: boolean; onTopic: (t: string) => void; onRegion: (r: string) => void; onAsk: (story: Story) => void };
 
-function Tile({ story, s, clock, lead, onTopic, onRegion }: TileProps) {
+function Tile({ story, s, clock, lead, onTopic, onRegion, onAsk }: TileProps) {
   const H = lead ? "h2" : "h3";
   const first = story.sources[0];
   const many = story.n > 1;
@@ -109,6 +117,9 @@ function Tile({ story, s, clock, lead, onTopic, onRegion }: TileProps) {
       <p className="tags">
         {story.topics.map((t) => <button key={t} onClick={() => onTopic(t)}>{label(t)}</button>)}
         {story.regions.filter((r) => !story.topics.includes(r)).map((r) => <button key={r} onClick={() => onRegion(r)}>{label(r)}</button>)}
+        <button className="asks" onClick={() => onAsk(story)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z" /></svg>{s.ask}
+        </button>
       </p>
       {many && (
         <ul className="sources">
@@ -137,6 +148,7 @@ function App() {
   const [shown, setShown] = useState(PAGE);
   const [allTopics, setAllTopics] = useState(false);
   const [, tick] = useState(0);
+  const [asking, setAsking] = useState<Story | null>(null);
   // index.html picks the theme before the first paint: the saved choice, else the system setting
   const [dark, setDark] = useState(() => document.documentElement.dataset.theme === "dark");
   const flip = () => {
@@ -229,7 +241,7 @@ function App() {
   const rail = popular.slice(1);
   const river = found.filter((x) => x !== lead);
   const filtered = Boolean(topic || region || needle);
-  const tile = { s, clock, onTopic: pickTopic, onRegion: pickRegion };
+  const tile = { s, clock, onTopic: pickTopic, onRegion: pickRegion, onAsk: setAsking };
 
   return (
     <>
@@ -353,6 +365,7 @@ function App() {
             )}
           </section>
         )}
+        {asking && <Ask key={asking.id} story={asking} stories={all} lang={lang} s={s} clock={clock} onClose={() => setAsking(null)} />}
         <footer>
           {ready && <p>{s.counts.replace("{f}", String(ready.meta.feeds.ok)).replace("{o}", String(ready.meta.outlets))}</p>}
           <p>{s.footer}</p>
