@@ -67,7 +67,7 @@ nav button, .chips button { flex: none; white-space: nowrap; }
 @media (min-width: 60rem) { nav, .chips { flex-wrap: wrap; overflow: visible; } nav { max-width: 34rem; } }
 
 /* pills: language, topic, clear, show more */
-nav button, .chips button, .clear, .more, .filters select, .filters input {
+nav button, .chips button, .clear, .more, .filters select, .find {
   min-height: 2.9rem; padding: 0 1.1rem; font-weight: 700;
   background: var(--card); border: var(--line); border-radius: 999px; box-shadow: 3px 3px 0 var(--edge);
 }
@@ -80,8 +80,15 @@ nav button[aria-pressed="true"] { background: var(--ink); color: var(--cream); }
 .chips b, .more b { margin-left: 0.3rem; padding: 0 0.45rem; background: var(--text); color: var(--paper); border-radius: 999px; font-variant-numeric: tabular-nums; }
 
 .filters { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-top: 1.3rem; }
-.filters input { flex: 1 1 14rem; min-width: 0; cursor: text; }
-.filters input::placeholder { color: var(--text); opacity: 0.6; }
+/* the search box: a wide pill with a magnifier, first in the row */
+.find { flex: 3 1 16rem; display: flex; align-items: center; gap: 0.6rem; min-width: 0; cursor: text; }
+.find:focus-within { outline: 3px solid var(--tomato); outline-offset: 3px; }
+.find svg { flex: none; width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
+.find input { flex: 1; min-width: 0; height: 2.6rem; padding: 0; background: none; border: 0; outline: 0; font-weight: 700; }
+.find input::placeholder { color: var(--text); opacity: 0.6; }
+.find kbd { flex: none; padding: 0 0.5rem; border: 2px solid var(--edge); border-radius: 8px; font: inherit; font-size: 0.8rem; font-weight: 800; opacity: 0.7; }
+.find:focus-within kbd { display: none; }
+@media (hover: none) { .find kbd { display: none; } }
 .filters select { flex: 1 1 11rem; max-width: 20rem; background-color: var(--azure); color: var(--ink); }
 .clear { background: var(--lilac); color: var(--ink); }
 .chips { margin-top: 0.9rem; }

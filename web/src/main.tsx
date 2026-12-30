@@ -31,7 +31,7 @@ const DAY_MS = 24 * 3_600_000;
 const STRINGS: Record<string, Record<string, string>> = {
   en: {
     title: "News Intelligence", popular: "Most covered now", latest: "Latest", allTopics: "All topics",
-    everywhere: "Everywhere", india: "India", world: "World", search: "Search headlines", outlets: "{n} outlets",
+    everywhere: "Everywhere", india: "India", world: "World", search: "Search headlines, outlets and topics", results: "{n} stories for “{q}”", outlets: "{n} outlets",
     more: "Show more", moreTopics: "More topics", fewerTopics: "Fewer topics", updated: "Updated {t}", stale: "Updates have stopped. This is the last copy.",
     empty: "No headlines match these filters.", clear: "Clear filters", region: "Region", topic: "Topic", language: "Language", dark: "Dark theme",
     counts: "{f} feeds from {o} outlets, checked every 20 minutes.",
@@ -39,7 +39,7 @@ const STRINGS: Record<string, Record<string, string>> = {
   },
   hi: {
     title: "न्यूज़ इंटेलिजेंस", popular: "अभी सबसे ज़्यादा कवर", latest: "ताज़ा", allTopics: "सभी विषय",
-    everywhere: "हर जगह", india: "भारत", world: "दुनिया", search: "सुर्खियाँ खोजें", outlets: "{n} स्रोत",
+    everywhere: "हर जगह", india: "भारत", world: "दुनिया", search: "सुर्खियाँ, स्रोत और विषय खोजें", results: "“{q}” के लिए {n} ख़बरें", outlets: "{n} स्रोत",
     more: "और दिखाएँ", moreTopics: "और विषय", fewerTopics: "कम विषय", updated: "अपडेट {t}", stale: "अपडेट रुक गए हैं। यह आख़िरी प्रति है।",
     empty: "इन फ़िल्टर से कोई सुर्खी नहीं मिली।", clear: "फ़िल्टर हटाएँ", region: "क्षेत्र", topic: "विषय", language: "भाषा", dark: "डार्क थीम",
     counts: "{o} स्रोतों के {f} फ़ीड, हर 20 मिनट में जाँचे जाते हैं।",
@@ -47,7 +47,7 @@ const STRINGS: Record<string, Record<string, string>> = {
   },
   te: {
     title: "న్యూస్ ఇంటెలిజెన్స్", popular: "ఇప్పుడు ఎక్కువగా కవర్ అవుతున్నవి", latest: "తాజా", allTopics: "అన్ని అంశాలు",
-    everywhere: "అన్ని ప్రాంతాలు", india: "భారత్", world: "ప్రపంచం", search: "శీర్షికల్లో వెతకండి", outlets: "{n} సంస్థలు",
+    everywhere: "అన్ని ప్రాంతాలు", india: "భారత్", world: "ప్రపంచం", search: "శీర్షికలు, సంస్థలు, అంశాల్లో వెతకండి", results: "“{q}” కోసం {n} వార్తలు", outlets: "{n} సంస్థలు",
     more: "మరిన్ని చూపించు", moreTopics: "మరిన్ని అంశాలు", fewerTopics: "తక్కువ అంశాలు", updated: "అప్‌డేట్ {t}", stale: "అప్‌డేట్లు ఆగిపోయాయి. ఇది చివరి ప్రతి.",
     empty: "ఈ ఫిల్టర్లకు సరిపోయే శీర్షికలు లేవు.", clear: "ఫిల్టర్లు తీసేయి", region: "ప్రాంతం", topic: "అంశం", language: "భాష", dark: "డార్క్ థీమ్",
     counts: "{o} సంస్థల {f} ఫీడ్‌లు, ప్రతి 20 నిమిషాలకు తనిఖీ.",
@@ -61,6 +61,21 @@ const label = (slug: string) =>
   : slug === "top" ? "Top stories" : slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const getJson = (path: string) =>
   fetch(path, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))));
+
+// Search: every word must appear somewhere in the story. A word in the headline counts three times a word
+// that is only in another outlet's headline, an outlet name or a tag; wide coverage breaks ties.
+// ponytail: plain substring match, no stemming or typo tolerance. Swap in a real index if people miss stories.
+function relevance(x: Story, words: string[]) {
+  const title = x.title.toLowerCase();
+  const rest = [...x.sources.map((src) => `${src.t ?? ""} ${src.o}`), ...x.topics, ...x.regions].join(" ").replace(/-/g, " ").toLowerCase();
+  let total = 0;
+  for (const w of words) {
+    if (title.includes(w)) total += 3;
+    else if (rest.includes(w)) total += 1;
+    else return 0;
+  }
+  return total + Math.min(x.n, 10) / 10;
+}
 
 type TileProps = { story: Story; s: Record<string, string>; clock: (iso: string) => string; lead?: boolean; onTopic: (t: string) => void; onRegion: (r: string) => void };
 
@@ -138,6 +153,17 @@ function App() {
     return () => { stale = true; clearInterval(timer); };
   }, [lang]);
 
+  // "/" jumps to the search box, as on most news and code sites
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) return;
+      e.preventDefault();
+      document.querySelector<HTMLInputElement>(".find input")?.focus();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, []);
+
   // keeps "updated 12 minutes ago" moving between refreshes
   useEffect(() => {
     const timer = setInterval(() => tick((n) => n + 1), 30_000);
@@ -172,16 +198,18 @@ function App() {
   const topics = count(inRegion, "topics");
   const regions = count(all, "regions");
   const needle = query.trim().toLowerCase();
-  const found = inRegion.filter(
-    (x) => (!topic || x.topics.includes(topic)) &&
-      (!needle || x.title.toLowerCase().includes(needle) || x.sources.some((src) => src.o.toLowerCase().includes(needle))),
-  );
+  const words = needle.split(/\s+/).filter(Boolean);
+  const inTopic = topic ? inRegion.filter((x) => x.topics.includes(topic)) : inRegion;
+  const found = words.length
+    ? inTopic.map((x) => [relevance(x, words), x] as const).filter(([r]) => r > 0)
+        .sort((a, b) => b[0] - a[0] || b[1].time.localeCompare(a[1].time)).map(([, x]) => x)
+    : inTopic;
   // Most covered: stories from the last day that the most outlets carry.
-  const popular = found
+  const popular = (words.length ? [] : found)
     .filter((x) => x.n > 1 && now - new Date(x.time).getTime() < DAY_MS)
     .sort((a, b) => b.n - a.n || b.time.localeCompare(a.time))
     .slice(0, 7);
-  const lead = popular[0] ?? found[0];
+  const lead = words.length ? undefined : popular[0] ?? found[0];  // a search shows its matches as one ranked list
   const rail = popular.slice(1);
   const river = found.filter((x) => x !== lead);
   const filtered = Boolean(topic || region || needle);
@@ -234,6 +262,11 @@ function App() {
 
         {ready && (
           <div className="filters">
+            <label className="find">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
+              <input type="search" aria-label={s.search} placeholder={s.search} value={query} onChange={(e) => pickQuery(e.target.value)} />
+              <kbd aria-hidden="true">/</kbd>
+            </label>
             <select aria-label={s.region} value={region} onChange={(e) => pickRegion(e.target.value)}>
               <option value="">{s.everywhere}</option>
               {[false, true].map((world) => (
@@ -242,7 +275,6 @@ function App() {
                 </optgroup>
               ))}
             </select>
-            <input type="search" aria-label={s.search} placeholder={s.search} value={query} onChange={(e) => pickQuery(e.target.value)} />
             {filtered && <button className="clear" onClick={() => { pickTopic(""); setRegion(""); setQuery(""); }}>{s.clear}</button>}
           </div>
         )}
@@ -282,7 +314,7 @@ function App() {
 
         {river.length > 0 && (
           <section className="river" aria-label={s.latest}>
-            <h2>{s.latest}</h2>
+            <h2>{words.length ? s.results.replace("{n}", String(found.length)).replace("{q}", query.trim()) : s.latest}</h2>
             <div className="list">
               {river.slice(0, shown).map((x) => <Tile key={x.id} story={x} {...tile} />)}
             </div>
